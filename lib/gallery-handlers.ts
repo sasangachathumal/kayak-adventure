@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getEnv } from './cf';
 import { isAuthed } from './auth';
+import { deleteFileBestEffort } from './r2';
 import type { GalleryItem } from './types';
 
 // Shared admin CRUD handlers for gallery-style collections stored as a list in KV
@@ -8,7 +9,7 @@ import type { GalleryItem } from './types';
 // Server-only: never import this from client components.
 
 export interface GalleryHandlerConfig {
-  /** Reads the full list from KV */
+  /** Reads the full list from KV. Must be a strict read that throws on KV errors. */
   getList: () => Promise<GalleryItem[]>;
   /** Writes the full list to KV */
   saveList: (list: GalleryItem[]) => Promise<void>;
@@ -112,7 +113,8 @@ export function createGalleryHandlers({ getList, saveList, r2Prefix, defaultAlt 
     }
   }
 
-  // Delete the R2 file and remove the item from the list
+  // Remove the item from the list first, then delete its R2 file. If the file
+  // delete fails, an unused file is left in R2 but the site never shows a broken item.
   async function DELETE(req: NextRequest) {
     if (!(await isAuthed())) return unauthorized();
     try {
@@ -123,8 +125,8 @@ export function createGalleryHandlers({ getList, saveList, r2Prefix, defaultAlt 
       const list = await getList();
       const item = list.find((i) => i.id === id);
       if (item) {
-        await env.kayak_adventure_gallery.delete(item.key);
         await saveList(list.filter((i) => i.id !== id));
+        await deleteFileBestEffort(env.kayak_adventure_gallery, item.key);
       }
       return NextResponse.json({ ok: true });
     } catch (err: unknown) {

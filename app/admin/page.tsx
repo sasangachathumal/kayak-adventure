@@ -1,6 +1,12 @@
 import { redirect } from 'next/navigation';
 import { isAuthed } from '@/lib/auth';
-import { getGallery, getFeaturedGallery, getTestimonials, getFAQs, getSiteSettings } from '@/lib/content';
+import {
+  getGallery,
+  getFeaturedGallery,
+  getTestimonialsForSite,
+  getFAQs,
+  getSiteSettings,
+} from '@/lib/content';
 import AdminDashboard from './AdminDashboard';
 
 export const dynamic = 'force-dynamic';
@@ -14,7 +20,7 @@ export default async function AdminPage() {
   const [gallery, featuredGallery, testimonials, faqs, settings] = await Promise.all([
     getGallery(),
     getFeaturedGallery(),
-    getTestimonials(),
+    getTestimonialsForSite(), // null = never saved (or KV error): the site shows built-in reviews
     getFAQs(),
     getSiteSettings(),
   ]);
@@ -23,7 +29,8 @@ export default async function AdminPage() {
     <AdminDashboard
       gallery={gallery}
       featuredGallery={featuredGallery}
-      testimonials={testimonials}
+      testimonials={testimonials ?? []}
+      testimonialsSaved={testimonials !== null}
       faqs={faqs}
       settings={settings}
     />

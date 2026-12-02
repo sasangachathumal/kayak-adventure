@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getEnv } from '@/lib/cf';
 import { isAuthed } from '@/lib/auth';
-import { getTestimonials, saveTestimonials } from '@/lib/content';
+import { getTestimonialsForWrite, saveTestimonials } from '@/lib/content';
+import { deleteFileBestEffort } from '@/lib/r2';
 import type { Testimonial, TestimonialPlatform } from '@/lib/types';
 
 const unauthorized = () => NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -22,7 +23,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const list = await getTestimonials();
+    const list = await getTestimonialsForWrite();
     const existing = list.find((t) => t.id === id);
     const rawRating = form.get('rating') ? parseInt(form.get('rating') as string, 10) : undefined;
     const rating = rawRating && rawRating >= 1 && rawRating <= 5 ? rawRating : 5;
@@ -106,7 +107,7 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ error: 'Missing id' }, { status: 400 });
     }
 
-    const list = await getTestimonials();
+    const list = await getTestimonialsForWrite();
     const index = list.findIndex((t) => t.id === id);
     if (index === -1) {
       return NextResponse.json({ error: 'Testimonial not found' }, { status: 404 });
@@ -140,12 +141,13 @@ export async function DELETE(req: NextRequest) {
     const { id } = (await req.json().catch(() => ({ id: '' }))) as { id?: string };
     if (!id) return NextResponse.json({ error: 'Missing id' }, { status: 400 });
 
-    const list = await getTestimonials();
+    const list = await getTestimonialsForWrite();
     const item = list.find((t) => t.id === id);
-    if (item?.avatarKey) {
-      await env.kayak_adventure_gallery.delete(item.avatarKey);
-    }
+    // Update the list first, then remove the avatar file (best effort)
     await saveTestimonials(list.filter((t) => t.id !== id));
+    if (item?.avatarKey) {
+      await deleteFileBestEffort(env.kayak_adventure_gallery, item.avatarKey);
+    }
     return NextResponse.json({ ok: true });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Delete failed';
@@ -161,7 +163,7 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: 'orderedIds array required' }, { status: 400 });
     }
 
-    const currentList = await getTestimonials();
+    const currentList = await getTestimonialsForWrite();
     const itemMap = new Map(currentList.map((t) => [t.id, t]));
     const reordered: Testimonial[] = [];
 

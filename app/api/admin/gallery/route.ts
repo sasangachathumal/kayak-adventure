@@ -1,8 +1,8 @@
-import { getGallery, saveGallery } from '@/lib/content';
+import { getGalleryForWrite, saveGallery } from '@/lib/content';
 import { createGalleryHandlers } from '@/lib/gallery-handlers';
 
 const handlers = createGalleryHandlers({
-  getList: getGallery,
+  getList: getGalleryForWrite,
   saveList: saveGallery,
   r2Prefix: 'gallery',
   defaultAlt: 'Kayak Adventure gallery moment',

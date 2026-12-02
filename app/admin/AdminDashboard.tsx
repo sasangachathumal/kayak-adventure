@@ -14,6 +14,8 @@ interface AdminDashboardProps {
   gallery: GalleryItem[];
   featuredGallery: GalleryItem[];
   testimonials: Testimonial[];
+  /** Whether a testimonials list has ever been saved (see getTestimonialsForSite) */
+  testimonialsSaved: boolean;
   faqs: FAQItem[];
   settings: SiteSettings;
 }
@@ -22,6 +24,7 @@ export default function AdminDashboard({
   gallery: initialGallery,
   featuredGallery: initialFeaturedGallery,
   testimonials: initialTestimonials,
+  testimonialsSaved: initialTestimonialsSaved,
   faqs: initialFaqs,
   settings: initialSettings,
 }: AdminDashboardProps) {
@@ -30,6 +33,10 @@ export default function AdminDashboard({
   const [galleryList, setGalleryList] = React.useState<GalleryItem[]>(initialGallery);
   const [featuredGalleryList, setFeaturedGalleryList] = React.useState<GalleryItem[]>(initialFeaturedGallery);
   const [testimonialsList, setTestimonialsList] = React.useState<Testimonial[]>(initialTestimonials);
+  // Items only appear in the list after a successful save, so a non-empty list means
+  // a list now exists in KV (adjusting state during render is React's recommended pattern).
+  const [testimonialsSaved, setTestimonialsSaved] = React.useState(initialTestimonialsSaved);
+  if (!testimonialsSaved && testimonialsList.length > 0) setTestimonialsSaved(true);
   const [faqsList, setFaqsList] = React.useState<FAQItem[]>(initialFaqs);
   const [settings, setSettings] = React.useState<SiteSettings>(initialSettings);
 
@@ -83,6 +90,7 @@ export default function AdminDashboard({
             <TestimonialsTab
               testimonialsList={testimonialsList}
               setTestimonialsList={setTestimonialsList}
+              hasSavedList={testimonialsSaved}
               showFeedback={showFeedback}
               deletingId={deletingId}
               setDeletingId={setDeletingId}

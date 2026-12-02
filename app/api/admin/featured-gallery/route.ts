@@ -1,8 +1,8 @@
-import { getFeaturedGallery, saveFeaturedGallery } from '@/lib/content';
+import { getFeaturedGalleryForWrite, saveFeaturedGallery } from '@/lib/content';
 import { createGalleryHandlers } from '@/lib/gallery-handlers';
 
 const handlers = createGalleryHandlers({
-  getList: getFeaturedGallery,
+  getList: getFeaturedGalleryForWrite,
   saveList: saveFeaturedGallery,
   r2Prefix: 'featured-gallery',
   defaultAlt: 'Kayak Adventure featured preview',

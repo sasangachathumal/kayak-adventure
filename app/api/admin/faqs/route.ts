@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isAuthed } from '@/lib/auth';
-import { getFAQs, saveFAQs } from '@/lib/content';
+import { getFAQsForWrite, saveFAQs } from '@/lib/content';
 import type { FAQItem } from '@/lib/types';
 
 const unauthorized = () => NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Question and answer are required' }, { status: 400 });
     }
 
-    const list = await getFAQs();
+    const list = await getFAQsForWrite();
     const newFaq: FAQItem = {
       id: crypto.randomUUID(),
       question: body.question.trim(),
@@ -48,7 +48,7 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ error: 'Missing id' }, { status: 400 });
     }
 
-    const list = await getFAQs();
+    const list = await getFAQsForWrite();
     const index = list.findIndex((f) => f.id === body.id);
     if (index === -1) {
       return NextResponse.json({ error: 'FAQ not found' }, { status: 404 });
@@ -77,7 +77,7 @@ export async function DELETE(req: NextRequest) {
     const { id } = (await req.json().catch(() => ({ id: '' }))) as { id?: string };
     if (!id) return NextResponse.json({ error: 'Missing id' }, { status: 400 });
 
-    const list = await getFAQs();
+    const list = await getFAQsForWrite();
     const updatedList = list.filter((f) => f.id !== id);
     await saveFAQs(updatedList);
     return NextResponse.json({ ok: true });
@@ -95,7 +95,7 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: 'orderedIds array required' }, { status: 400 });
     }
 
-    const currentList = await getFAQs();
+    const currentList = await getFAQsForWrite();
     const itemMap = new Map(currentList.map((f) => [f.id, f]));
     const reordered: FAQItem[] = [];
 

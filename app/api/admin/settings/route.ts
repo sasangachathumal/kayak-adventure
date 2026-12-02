@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isAuthed } from '@/lib/auth';
-import { getSiteSettings, saveSiteSettings } from '@/lib/content';
+import { getSiteSettings, getSiteSettingsForWrite, saveSiteSettings } from '@/lib/content';
 import type { SiteSettings } from '@/lib/types';
 
 const unauthorized = () => NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -20,7 +20,7 @@ export async function PUT(req: NextRequest) {
   if (!(await isAuthed())) return unauthorized();
   try {
     const body = (await req.json().catch(() => ({}))) as Partial<SiteSettings>;
-    const current = await getSiteSettings();
+    const current = await getSiteSettingsForWrite();
 
     const updated: SiteSettings = {
       ...current,

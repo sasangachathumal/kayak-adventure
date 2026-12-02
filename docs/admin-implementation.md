@@ -82,7 +82,7 @@ Types are in [lib/types.ts](../lib/types.ts). Each collection is stored as **one
 | `gallery` | `GalleryItem[]` | `/gallery` page. Images and videos. |
 | `featured_gallery` | `GalleryItem[]` | Home page preview. Only images are shown publicly. |
 | `testimonials` | `Testimonial[]` | Rating 1–5 (default 5), platform (`google`, `facebook`, `instagram`, `whatsapp`, `tripadvisor`), optional avatar. |
-| `faqs` | `FAQItem[]` | If missing or empty, `DEFAULT_FAQS` is used. |
+| `faqs` | `FAQItem[]` | If never saved, `DEFAULT_FAQS` is used. A saved empty list stays empty. |
 | `settings` | `SiteSettings` | Merged over `DEFAULT_SETTINGS`. |
 
 `GalleryItem`, `Testimonial` and `FAQItem` have a `hidden` flag. Hidden items stay in the admin but are filtered out of public pages. List order in KV is display order.
@@ -101,7 +101,9 @@ R2 object keys:
 
 ### Content module: [lib/content.ts](../lib/content.ts)
 
-- `getGallery`, `getFeaturedGallery`, `getTestimonials`, `getFAQs`, `getSiteSettings`: never throw. They fall back to `[]` or the defaults, so public pages still render if KV is unavailable.
+- **Rendering reads** (`getGallery`, `getFeaturedGallery`, `getTestimonialsForSite`, `getFAQs`, `getSiteSettings`): never throw. On a KV error they log and fall back (`[]`, `null` meaning "use built-in content", `DEFAULT_FAQS`, `DEFAULT_SETTINGS`), so pages still render.
+- **Strict reads for saving** (`getGalleryForWrite`, `getFeaturedGalleryForWrite`, `getTestimonialsForWrite`, `getFAQsForWrite`, `getSiteSettingsForWrite`): throw on a KV error. Every admin write route must use these, so a failed read makes the save fail instead of overwriting the stored list with an empty one.
+- Stored `null` (key missing) means "never saved"; a stored `[]` is a deliberate empty list.
 - `saveGallery`, `saveFeaturedGallery`, `saveTestimonials`, `saveFAQs`, `saveSiteSettings`: write the whole value and throw on failure.
 - `getContactLinks(settings)`: builds WhatsApp, `tel:` and `mailto:` URLs. It's also imported by client components, so this file must not become server-only.
 
@@ -128,7 +130,8 @@ R2 object keys:
 Shared conventions for the admin routes:
 
 - `POST` creates, `PUT` updates the item with the given `id` (only the fields sent), `DELETE` takes `{ id }`, and `PATCH` reorders using `{ orderedIds }` (IDs not listed keep their order at the end).
-- Every change reads the whole list from KV, modifies it, and writes the whole list back.
+- Every change reads the whole list from KV (strict read), modifies it, and writes the whole list back.
+- `DELETE` updates the KV list first, then deletes the R2 file best-effort ([lib/r2.ts](../lib/r2.ts)). If the file delete fails, an unused file is left in R2 (logged), but the site never shows an item whose file is missing.
 - Responses are `{ ok: true, ... }` on success, or `{ error }` with status 400, 401, 404 or 500.
 - Gallery upload form fields: `file`, `type` (`image` | `video`), `alt`, `span` (`normal` | `tall`), `width`, `height`.
 
@@ -145,8 +148,8 @@ Streams files from R2 with the stored content type, supports partial downloads (
 - [app/admin/AdminDashboard.tsx](../app/admin/AdminDashboard.tsx): client component that holds all list state and the success/error toast. Changes appear immediately and are saved in the background.
 - Tabs in [app/admin/_components/](../app/admin/_components/):
   - **Gallery** (`GalleryTab`): switch between main and featured galleries, search and filter, edit alt/span/hidden, delete, reorder. Uploads go through `GalleryUploadCard`, which queues several files and uploads them **one at a time**, watermarking images first.
-  - **Testimonials** (`TestimonialsTab`, `TestimonialForm`, `EditTestimonialModal`): add or edit with rating, platform and avatar; hide; reorder; delete.
-  - **FAQs** (`FAQsTab`, `EditFAQModal`): add, edit, hide, reorder, delete.
+  - **Testimonials** (`TestimonialsTab`, `TestimonialForm`, `EditTestimonialModal`): add or edit with rating, platform and avatar; hide; reorder; delete. Shows an amber "hidden on the website" notice (`SiteHiddenNotice`) when a saved list has no visible reviews.
+  - **FAQs** (`FAQsTab`, `EditFAQModal`): add, edit, hide, reorder, delete. Shows the same notice when no FAQ is visible.
   - **Settings** (`SettingsTab`): announcement bar, WhatsApp/phone/email, opening hours, pricing notice.
 
 ### Watermark: [lib/watermark.ts](../lib/watermark.ts)
@@ -159,11 +162,21 @@ Streams files from R2 with the stored content type, supports partial downloads (
 
 | Page | Reads | Notes |
 |---|---|---|
-| `/` ([app/page.tsx](../app/page.tsx)) | featured gallery, testimonials, FAQs, settings | Featured items: visible **images** only; falls back to the static images in `public/featured-images/` when empty. Testimonials: visible only; falls back to `defaultTestimonials` in `components/landing/Testimonials.tsx` when empty. |
+| `/` ([app/page.tsx](../app/page.tsx)) | featured gallery, testimonials, FAQs, settings | See "Home-page section rules" below. |
 | `/gallery` ([app/gallery/page.tsx](../app/gallery/page.tsx)) | gallery, settings | Visible items, images and videos. |
 | `/about`, `/contact` | settings | Contact details from settings. |
 
 All of these use `export const dynamic = 'force-dynamic'`, because they read KV at request time and can't be prerendered at build time.
+
+### Home-page section rules
+
+"Visible" is defined once in [lib/visibility.ts](../lib/visibility.ts) and shared by the home page and the admin notices.
+
+| Section | Never saved, or KV error | Saved, nothing visible | Saved, items visible |
+|---|---|---|---|
+| Testimonials | Built-in `defaultTestimonials` (`components/landing/Testimonials.tsx`) | **Section left off the page** | Visible testimonials |
+| FAQs | `DEFAULT_FAQS` (`lib/content.ts`) | **Section left off the page** | Visible FAQs |
+| Featured gallery | Built-in photos only (`public/featured-images/`) | Built-in photos only (never hidden) | Owner's visible **images** first, padded with built-in photos (videos are skipped) |
 
 ---
 
@@ -181,8 +194,8 @@ Manual test checklist:
 3. Gallery: upload several images → each is watermarked → they appear on `/gallery`. Upload a small MP4 → it plays and seeks.
 4. Featured gallery: upload an image → it appears in the home page preview.
 5. Edit alt text, toggle tall/normal, hide an item → `/gallery` updates. Reorder → the order changes. Delete → it's gone.
-6. Testimonials: add one with an avatar, rating and platform → it shows on `/`. Edit, hide, reorder, delete.
-7. FAQs: add, edit, hide, reorder, delete → `/` updates.
+6. Testimonials: add one with an avatar, rating and platform → it shows on `/`. Edit, hide, reorder, delete. Hide or delete all → the admin shows the "hidden on the website" notice and the section is gone from `/`.
+7. FAQs: add, edit, hide, reorder, delete → `/` updates. Delete all → the defaults do **not** come back; the notice shows and the FAQ section is gone from `/`.
 8. Settings: turn on the announcement bar and change the contact details → every public page reflects them.
 9. Log out → `/admin` redirects to the login page.
 

@@ -5,7 +5,9 @@ import { Loader2, Plus, Search, X, Pencil, Trash2, Eye, EyeOff, RotateCcw, Chevr
 import SegmentedControl from './SegmentedControl';
 import EditFAQModal from './EditFAQModal';
 import ConfirmDeleteModal from './ConfirmDeleteModal';
+import SiteHiddenNotice from './SiteHiddenNotice';
 import type { FAQItem } from '@/lib/types';
+import { isVisibleFaq } from '@/lib/visibility';
 
 interface FAQsTabProps {
   faqsList: FAQItem[];
@@ -236,6 +238,14 @@ export default function FAQsTab({ faqsList, setFaqsList, showFeedback }: FAQsTab
 
       {/* List of FAQs Header & Filters */}
       <div className="space-y-4">
+        {/* The home page leaves the FAQ section out when no FAQ is visible */}
+        {!faqsList.some(isVisibleFaq) && (
+          <SiteHiddenNotice>
+            No FAQs are visible, so the FAQ section is hidden on the website. Add a question or
+            unhide one to show it again.
+          </SiteHiddenNotice>
+        )}
+
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
           <div className="shrink-0">
             <h3 className="font-serif text-base sm:text-lg text-zinc-900 font-medium whitespace-nowrap">
@@ -295,8 +305,7 @@ export default function FAQsTab({ faqsList, setFaqsList, showFeedback }: FAQsTab
         {/* FAQs List or Empty State */}
         {faqsList.length === 0 ? (
           <div className="text-center py-12 sm:py-16 border-2 border-dashed border-zinc-200 rounded-2xl p-4 bg-white/50">
-            <p className="text-xs sm:text-sm text-zinc-400">No CMS FAQs added yet.</p>
-            <p className="text-[11px] sm:text-xs text-zinc-300 mt-1">Default questions are displayed until you add some here.</p>
+            <p className="text-xs sm:text-sm text-zinc-400">No FAQs.</p>
           </div>
         ) : filteredFaqs.length === 0 ? (
           <div className="text-center py-12 sm:py-16 bg-white border border-zinc-200 rounded-2xl p-6 shadow-xs animate-in fade-in duration-200">

@@ -4,9 +4,12 @@ Findings from a codebase review (2026-12-02). Tick items off or delete them as t
 
 ## Data integrity
 
-- [ ] **Lost writes on rapid edits.** All admin routes do read-whole-list → mutate → write-whole-list against KV, which is eventually consistent (reads can be up to ~60s stale). Back-to-back actions (multi-file upload queue, reorder right after upload) can overwrite each other. Options: serialise writes through a Durable Object, move list data to D1, or store one KV key per item plus an order index.
-- [ ] **Deleting all FAQs restores defaults.** `getFAQs()` in `lib/content.ts` treats an empty array the same as "never saved". Distinguish `null` (unset → defaults) from `[]` (intentionally empty).
-- [ ] **Orphaned R2 objects.** `DELETE` removes the R2 object before updating KV; if the KV write fails the item still points at a missing file. If the R2 delete fails, nothing is cleaned up. Consider deleting from KV first, then R2 best-effort.
+- [ ] **Lost writes on rapid edits.** All admin routes do read-whole-list → mutate → write-whole-list against KV, which is eventually consistent (reads can be up to ~60s stale). Back-to-back actions (multi-file upload queue, reorder right after upload) can overwrite each other. Options: serialise writes through a Durable Object, move list data to D1, or store one KV key per item plus an order index. **Decision (2026-12-02): deferred; choose storage together with the booking-integration design.**
+- [x] **Deleting all FAQs restored the defaults.** (Done: a saved `[]` now stays empty; defaults are used only when nothing was ever saved or KV can't be read. When no FAQ is visible, the home page leaves the FAQ section out.)
+- [x] **Testimonials showed built-in reviews when the saved list was empty.** (Done: same rule as FAQs. The featured gallery is deliberately different: it's never hidden and shows only its built-in photos when no owner photos are visible.)
+- [x] **Delete order.** `DELETE` removed the R2 file before updating KV, so a failed KV write left an item pointing at a missing file. (Done: KV list is updated first, then the file is deleted best-effort via `lib/r2.ts`; a failed file delete only leaves an unused file in R2.)
+- [x] **KV read errors could wipe data.** Reads swallowed errors and returned `[]`/defaults, and admin writes used them, so a transient KV failure during a save overwrote the whole stored list. (Done: admin routes use strict `*ForWrite()` reads that throw, so the save fails instead.)
+- [ ] **Unused R2 files can accumulate** (failed best-effort deletes, or an upload whose KV save failed). Harmless; could add a cleanup script that removes R2 objects not referenced in KV.
 
 ## Security hardening
 

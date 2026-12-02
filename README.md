@@ -1,36 +1,89 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Kayak Adventure
 
-## Getting Started
+Website and content admin for **Kayak Adventure**, guided kayak tours on Rathgama Lagoon, Sri Lanka.
 
-First, run the development server:
+- **Public site:** home, about, gallery, contact.
+- **Admin (`/admin`):** password-protected CMS for the gallery, the home-page featured gallery, testimonials, FAQs, and site settings (announcement bar, contact details, pricing notice).
+
+Built with Next.js 16 (App Router), React 19, TypeScript, and Tailwind CSS v4. It runs on **Cloudflare Workers** via [OpenNext](https://opennext.js.org/cloudflare), uses **Workers KV** for content, and **R2** for images and videos.
+
+## Getting started
+
+Requirements: Node.js 22+, npm, a Cloudflare account with access to the project's KV namespace and R2 bucket (needed only for remote checks and deploys).
 
 ```bash
+npm install
+cp .dev.vars.example .dev.vars   # then set ADMIN_SECRET and AUTH_SECRET
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open <http://localhost:3000>. The admin panel is at <http://localhost:3000/admin>; log in with your local `ADMIN_SECRET`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Generate an `AUTH_SECRET` with `openssl rand -base64 32`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Scripts
 
-## Learn More
+| Script | Purpose |
+|---|---|
+| `npm run dev` | Next.js dev server with emulated Cloudflare bindings |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | TypeScript check |
+| `npm run preview` | Build with OpenNext and run in the local Workers runtime |
+| `npm run deploy` | Build and deploy to Cloudflare (CI normally does this) |
+| `npm run check-config-local` | Round-trip test of local KV and R2 bindings |
+| `npm run check-config-remote` | Round-trip test of production KV and R2, plus a list of secret names |
 
-To learn more about Next.js, take a look at the following resources:
+## Project structure
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```text
+app/
+  (pages)            page.tsx, about/, gallery/, contact/
+  admin/             CMS dashboard (client) + login
+  api/admin/*        protected CRUD routes (gallery, featured-gallery, testimonials, faqs, settings, login, logout)
+  api/media/[...key] serves R2 files (supports range requests for video)
+components/
+  landing/ about/ gallery/ contact/   page sections
+  shared/            Navbar, Footer, CTA, Section, Reveal, ...
+  ui/                shadcn components on Base UI
+lib/
+  content.ts         KV reads/writes and default content
+  auth.ts            signed session cookie
+  cf.ts              Cloudflare bindings accessor
+  seo.ts             metadata and JSON-LD helpers
+  watermark.ts       client-side image watermarking
+  types.ts           shared types
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Cloudflare configuration
 
-## Deploy on Vercel
+Bindings are defined in [`wrangler.jsonc`](wrangler.jsonc):
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Binding | Type | Use |
+|---|---|---|
+| `kayak_CMS_KV` | KV namespace | Content (gallery lists, testimonials, FAQs, settings) |
+| `kayak_adventure_gallery` | R2 bucket | Uploaded images, videos, avatars |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Production secrets are set once per Worker:
+
+```bash
+npx wrangler secret put ADMIN_SECRET   # admin login password
+npx wrangler secret put AUTH_SECRET    # session signing key (rotating it logs everyone out)
+```
+
+After changing bindings, run `npx wrangler types` to regenerate `worker-configuration.d.ts`.
+
+## Deployment
+
+| Event | Workflow | Result |
+|---|---|---|
+| PR into `prod` | `pr-checks.yml` | Lint, type check, build |
+| PR into `prod` | `pr-preview.yml` | Preview version with the link posted on the PR |
+| Push to `prod` | `deploy.yml` | Production deploy |
+
+CI needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets.
+
+## Further docs
+
+- [`CLAUDE.md`](CLAUDE.md): architecture, conventions, and gotchas (written for AI coding assistants, but useful for anyone)
+- [`docs/known-issues.md`](docs/known-issues.md): open bugs and improvement backlog
+- [`kayak-adventure-admin-implementation.md`](kayak-adventure-admin-implementation.md): original admin design spec (historical)

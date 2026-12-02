@@ -1,0 +1,36 @@
+# Known issues & backlog
+
+Findings from a codebase review (2026-12-02). Tick items off or delete them as they're fixed.
+
+## Data integrity
+
+- [ ] **Lost writes on rapid edits.** All admin routes do read-whole-list → mutate → write-whole-list against KV, which is eventually consistent (reads can be up to ~60s stale). Back-to-back actions (multi-file upload queue, reorder right after upload) can overwrite each other. Options: serialise writes through a Durable Object, move list data to D1, or store one KV key per item plus an order index.
+- [ ] **Deleting all FAQs restores defaults.** `getFAQs()` in `lib/content.ts` treats an empty array the same as "never saved". Distinguish `null` (unset → defaults) from `[]` (intentionally empty).
+- [ ] **Orphaned R2 objects.** `DELETE` removes the R2 object before updating KV; if the KV write fails the item still points at a missing file. If the R2 delete fails, nothing is cleaned up. Consider deleting from KV first, then R2 best-effort.
+
+## Security hardening
+
+- [ ] **No login rate limiting** on `POST /api/admin/login`. Add Cloudflare rate limiting (WAF rule or Workers Rate Limiting binding) or a KV-backed attempt counter.
+- [ ] **Untrusted upload content types.** Gallery, featured-gallery and avatar uploads store `file.type` as sent by the client and `/api/media` serves it from the site origin. Allowlist image/video MIME types and reject everything else.
+- [ ] **Hidden media still public.** `/api/media/[...key]` serves any R2 key regardless of `hidden`. Acceptable if "hidden" just means "not listed"; otherwise check the key against visible items.
+- [ ] **Settings accepts arbitrary fields.** `PUT /api/admin/settings` spreads the request body into stored settings. Whitelist fields and validate `announcement.linkUrl` (http/https or relative path only).
+- [ ] **Client-supplied testimonial `id`** is used in the avatar R2 key. Validate it's a UUID.
+
+## Bugs
+
+- [ ] **Suffix range requests.** `bytes=-500` is parsed as offset 0 / length 501 instead of "last 500 bytes". Invalid ranges also never return 416.
+- [ ] **Inconsistent contact fallbacks.** `DEFAULT_SETTINGS` (+94771234567, `info@kayakadventuresrilanka.com`) vs `getContactLinks` fallbacks (94761122261, `hello@kayakadventure.lk`). Pick the real values and use one source.
+
+## SEO / content placeholders
+
+- [ ] `lib/seo.ts`: `verification.google` is `REPLACE_WITH_GOOGLE_VERIFICATION_CODE`.
+- [ ] `localBusinessJsonLd`: placeholder `telephone`, `email`, and `sameAs` (`YOUR_PAGE`, `94XXXXXXXXX`). Could be built from `getSiteSettings()` instead of hard-coded.
+- [ ] `localBusinessJsonLd.image` points at `/og-image.png`; the OG image route is `/opengraph-image(.png)`.
+- [ ] `app/sitemap.ts` lists `/tours`, which doesn't exist (404).
+- [ ] `app/robots.ts` doesn't disallow `/admin` and `/api`.
+
+## Cleanup
+
+- [ ] `app/api/admin/gallery` and `featured-gallery` routes are near-identical; extract a shared handler factory parameterised by KV key + R2 prefix.
+- [ ] `Geist` / `Geist_Mono` fonts are loaded in `app/layout.tsx` but appear unused.
+- [ ] `kayak-adventure-admin-implementation.md` uses old binding names (`CMS_KV`, `GALLERY_BUCKET`); mark as historical or update.

@@ -1,0 +1,77 @@
+# Kayak Adventure
+
+Marketing site + owner-facing CMS for a guided kayak tour business on Rathgama Lagoon, Sri Lanka.
+Next.js 16 (App Router) + React 19 + TypeScript + Tailwind v4, deployed to **Cloudflare Workers** via `@opennextjs/cloudflare`.
+
+## Working rules
+
+Adapted from `.agents/AGENTS.md` (the rules previously used with OpenAI Codex); type checks are allowed here:
+
+- **No builds** (`npm run build`, `npm run preview`, `opennextjs-cloudflare build`) unless explicitly requested.
+- **No browser checks** (browser subagents or automated browser testing) unless explicitly requested.
+- **No git commands** (status, diff, commit, etc.) unless explicitly requested.
+- **Keep responses brief and direct.** Do what's asked with minimal explanation.
+
+Type checking is allowed: run `npm run typecheck` after TypeScript changes. CI also runs lint, type check and build on every PR into `prod`.
+
+## Commands
+
+```bash
+npm run dev                  # next dev (Cloudflare bindings emulated via initOpenNextCloudflareForDev)
+npm run lint                 # eslint (next core-web-vitals + typescript)
+npm run typecheck            # tsc --noEmit
+npm run preview              # OpenNext build + local Workers preview (closest to prod)
+npm run deploy               # build + deploy — normally done by CI, not by hand
+npx wrangler types           # regenerate worker-configuration.d.ts after editing wrangler.jsonc
+npm run check-config-local   # KV/R2 round-trip against local bindings
+```
+
+Local secrets live in `.dev.vars` (copy `.dev.vars.example`): `ADMIN_SECRET` (login password), `AUTH_SECRET` (cookie signing key).
+There is no test suite.
+
+## Architecture
+
+```text
+Public pages (Server Components, force-dynamic)  ──read──▶  lib/content.ts ──▶ KV  (kayak_CMS_KV)
+Admin UI (client, app/admin)  ──fetch──▶  /api/admin/*  ──write──▶ lib/content.ts ──▶ KV
+                                                         └─files──▶ R2 (kayak_adventure_gallery)
+<img>/<video> src="/api/media/<r2-key>"  ──▶  app/api/media/[...key]  ──▶ R2 (range-aware)
+```
+
+- **Bindings**: accessed only through `getEnv()` in [lib/cf.ts](lib/cf.ts). Types in [lib/types.ts](lib/types.ts) (`CloudflareEnv`). Binding names are `kayak_CMS_KV` and `kayak_adventure_gallery` — not the names used in the old implementation doc.
+- **Content store**: [lib/content.ts](lib/content.ts). Each content type is one JSON array/object under a single KV key: `gallery`, `featured_gallery`, `testimonials`, `faqs`, `settings`. Reads never throw (fall back to `[]` / `DEFAULT_FAQS` / `DEFAULT_SETTINGS`); writes do.
+- **Auth**: [lib/auth.ts](lib/auth.ts). Single password → HMAC-signed `ka_session` cookie (8h). Every protected route and `app/admin/page.tsx` must call `isAuthed()` first.
+- **Admin API pattern** (`app/api/admin/<resource>/route.ts`): `POST` create · `PUT` partial update by `id` · `DELETE` by `{ id }` · `PATCH` reorder by `{ orderedIds }`. Each is read-whole-list → mutate → write-whole-list. Responses are `{ ok: true, ... }` or `{ error }` with a status code.
+- **Media**: uploads go to R2 under `gallery/`, `featured-gallery/`, `avatars/`. Images are watermarked client-side ([lib/watermark.ts](lib/watermark.ts)) and converted to WebP before upload; videos are not.
+- **Admin UI**: [app/admin/AdminDashboard.tsx](app/admin/AdminDashboard.tsx) holds all list state and passes `setX` + `showFeedback` into tab components in `app/admin/_components/`. Updates are optimistic.
+- **SEO**: [lib/seo.ts](lib/seo.ts) — `DEFAULT_SEO`, `buildMetadata(overrides)` for per-page metadata, JSON-LD helpers. Every public page exports `metadata = buildMetadata({...})`.
+
+## Conventions
+
+- Path alias `@/*` → repo root. Use `cn()` from `@/lib/utils` for class merging.
+- UI primitives in `components/ui/` are shadcn (`base-luma` style) on **Base UI** (`@base-ui/react`). The Radix → Base UI migration is complete: there are no Radix imports or dependencies. Add new primitives with `npx shadcn add <component>`, which installs the Base UI version. Never add `radix-ui` / `@radix-ui/*` packages.
+- If you have to adapt Radix-based shadcn code (old docs, other projects), read and follow [.agents/skills/migrate-radix-to-base/SKILL.md](.agents/skills/migrate-radix-to-base/SKILL.md) and its reference files. That skill was installed for Codex, and Claude Code doesn't load it automatically.
+- Feature components are grouped by page: `components/{landing,about,gallery,contact}`; cross-page pieces in `components/shared` (`Section` = standard max-width container, `Reveal` = scroll-in animations, `Navbar`/`Footer`/`CTA` take `settings`).
+- Brand colour tokens in `app/globals.css`: `brand` (#00b2d6), `brand-hover`, `brand-light`. Fonts: `font-sans` (Inter), `font-serif` (Playfair Display), `font-logo` (Permanent Marker).
+- Public pages fetch `getSiteSettings()` and pass `settings` down; use `getContactLinks(settings)` for WhatsApp/tel/mailto URLs rather than hard-coding contact details.
+- New CMS-managed content: add type to `lib/types.ts` → key + get/save in `lib/content.ts` → route in `app/api/admin/` following the pattern above → tab in `app/admin/_components/` → wire into `AdminDashboard` + `AdminTabs`.
+- `next.config.ts` sets `images.unoptimized: true` (no Next image optimiser on Workers).
+
+## Gotchas
+
+- `lib/content.ts` is imported by **client** components (e.g. `Hero` uses `getContactLinks`). Don't add `import 'server-only'` there; move pure helpers out first if that's ever needed.
+- KV is eventually consistent and admin writes are read-modify-write, so rapid successive edits can lose data. Don't store anything transactional (e.g. bookings) this way — prefer D1 or a Durable Object.
+- `getFAQs()` returns `DEFAULT_FAQS` when the stored list is empty, so deleting every FAQ brings the defaults back.
+- `/api/media/*` serves any R2 key; `hidden` only filters listings.
+- Run anything needing real bindings through `npm run dev` / `npm run preview`, not plain `node`.
+
+## Branches & deploy
+
+- `prod` → production deploy (`.github/workflows/deploy.yml`). PRs into `prod` run lint + typecheck + build and publish a preview at `https://<branch-alias>-kayak-adventure.sasanga-dev.workers.dev`.
+- `dev` is the integration branch; `trunk` is the default branch on GitHub but lags `prod`.
+- Feature branches: `feature/<name>`. Commit style: Conventional Commits (`feat(scope): ...`, `fix(...)`, `chore(...)`).
+
+## More context
+
+- [docs/known-issues.md](docs/known-issues.md) — open bugs, security hardening and SEO placeholders to fix.
+- [kayak-adventure-admin-implementation.md](kayak-adventure-admin-implementation.md) — original admin design spec (historical; code has since added FAQs, Settings, featured gallery, testimonial platforms).

@@ -31,6 +31,6 @@ Findings from a codebase review (2026-12-02). Tick items off or delete them as t
 
 ## Cleanup
 
-- [ ] `app/api/admin/gallery` and `featured-gallery` routes are near-identical; extract a shared handler factory parameterised by KV key + R2 prefix.
+- [x] `app/api/admin/gallery` and `featured-gallery` routes are near-identical; extract a shared handler factory parameterised by KV key + R2 prefix. (Done: `lib/gallery-handlers.ts`)
 - [ ] `Geist` / `Geist_Mono` fonts are loaded in `app/layout.tsx` but appear unused.
 - [ ] `kayak-adventure-admin-implementation.md` uses old binding names (`CMS_KV`, `GALLERY_BUCKET`); mark as historical or update.

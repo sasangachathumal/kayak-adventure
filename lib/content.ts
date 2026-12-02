@@ -59,9 +59,10 @@ export const DEFAULT_SETTINGS: SiteSettings = {
     linkText: 'Contact Us',
     linkUrl: '/contact',
   },
-  whatsappNumber: '+94771234567',
-  phoneNumber: '+94 77 123 4567',
-  email: 'info@kayakadventuresrilanka.com',
+  // Real business contact details. Single source of fallback values for the whole site.
+  whatsappNumber: '+94761122261',
+  phoneNumber: '+94 76 112 2261',
+  email: 'hello@kayakadventure.lk',
   operatingHours: '6:00 AM – 6:30 PM (Daily)',
   tourPricingNotice: 'Starting from $25 / person',
 };
@@ -152,13 +153,17 @@ export function getContactLinks(settings?: Partial<SiteSettings>) {
   const operatingHours = settings?.operatingHours || DEFAULT_SETTINGS.operatingHours!;
   const tourPricingNotice = settings?.tourPricingNotice || DEFAULT_SETTINGS.tourPricingNotice!;
 
-  const waDigits = (whatsappNumber || '').replace(/\D/g, '');
-  const waUrl = waDigits ? `https://wa.me/${waDigits}?text=Hello!` : 'https://wa.me/94761122261?text=Hello!';
+  // If a saved value has no usable digits (e.g. "N/A"), fall back to the defaults
+  // rather than to separate hard-coded numbers.
+  const waDigits =
+    whatsappNumber.replace(/\D/g, '') || DEFAULT_SETTINGS.whatsappNumber!.replace(/\D/g, '');
+  const waUrl = `https://wa.me/${waDigits}?text=Hello!`;
 
-  const telDigits = (phoneNumber || '').replace(/[^\d+]/g, '');
-  const telUrl = telDigits ? `tel:${telDigits}` : 'tel:+94761122261';
+  const telDigits =
+    phoneNumber.replace(/[^\d+]/g, '') || DEFAULT_SETTINGS.phoneNumber!.replace(/[^\d+]/g, '');
+  const telUrl = `tel:${telDigits}`;
 
-  const mailtoUrl = email ? `mailto:${email}` : 'mailto:hello@kayakadventure.lk';
+  const mailtoUrl = `mailto:${email}`;
 
   return {
     whatsappNumber,

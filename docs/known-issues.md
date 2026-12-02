@@ -18,8 +18,8 @@ Findings from a codebase review (2026-12-02). Tick items off or delete them as t
 
 ## Bugs
 
-- [ ] **Suffix range requests.** `bytes=-500` is parsed as offset 0 / length 501 instead of "last 500 bytes". Invalid ranges also never return 416.
-- [ ] **Inconsistent contact fallbacks.** `DEFAULT_SETTINGS` (+94771234567, `info@kayakadventuresrilanka.com`) vs `getContactLinks` fallbacks (94761122261, `hello@kayakadventure.lk`). Pick the real values and use one source.
+- [x] **Suffix range requests.** `bytes=-500` was parsed as offset 0 / length 501 instead of "last 500 bytes", and invalid ranges never returned 416. (Done: `lib/http-range.ts` `parseRange()`, used by `/api/media`.)
+- [x] **Inconsistent contact fallbacks.** `DEFAULT_SETTINGS` had placeholders (+94771234567, `info@kayakadventuresrilanka.com`) while `getContactLinks` used other hard-coded values. (Done: `DEFAULT_SETTINGS` now holds the real details, +94 76 112 2261 / `hello@kayakadventure.lk`, and is the only fallback.)
 
 ## SEO / content placeholders
 

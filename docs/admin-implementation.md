@@ -1,0 +1,202 @@
+# Admin Panel (CMS): Implementation Guide
+
+How the owner-facing admin at `/admin` is built, how to set up its Cloudflare resources, and how to test it.
+
+This guide describes the current code and links to the source files rather than copying them, so it stays accurate when the code changes. The original step-by-step build spec, with full code listings, is in git history: `git show b8b4f55:kayak-adventure-admin-implementation.md`.
+
+## Design decisions
+
+- **Storage:** Cloudflare **KV** holds content as JSON. **R2** holds uploaded images, videos and avatars.
+- **Admin scope:** gallery, featured gallery (home page), testimonials, FAQs, and site settings (announcement bar, contact details, pricing notice). Page copy and layout still live in code.
+- **Reads:** public pages are Server Components that call [lib/content.ts](../lib/content.ts) directly. They don't make HTTP requests to their own API.
+- **Writes:** every change goes through a protected route under `/api/admin/*`.
+- **Auth:** one admin password (`ADMIN_SECRET`) exchanged for a signed, HttpOnly session cookie (HMAC-SHA256 via Web Crypto, no extra dependencies). It's checked on the server in every protected route and on the admin page.
+- **Watermark:** images are watermarked in the browser (canvas) and converted to WebP before upload. Videos are uploaded as they are.
+- **Runtime:** Next.js on Cloudflare Workers via `@opennextjs/cloudflare`. Bindings are accessed with `getCloudflareContext({ async: true })`, wrapped by `getEnv()` in [lib/cf.ts](../lib/cf.ts).
+
+---
+
+## Owner setup (one-time Cloudflare configuration)
+
+These create real Cloudflare resources and secrets. They aren't in the code and must be done once per account. They're **already done for production**; repeat them only for a new account or environment.
+
+### 1. KV namespace
+
+```bash
+npx wrangler kv namespace create kayak_CMS_KV
+npx wrangler kv namespace create kayak_CMS_KV --preview
+```
+
+Put both IDs into the `kv_namespaces` entry in [wrangler.jsonc](../wrangler.jsonc). The code depends on the **binding** name `kayak_CMS_KV`; the namespace's display title can be anything.
+
+### 2. R2 bucket
+
+```bash
+npx wrangler r2 bucket create kayak-adventure-gallery
+```
+
+It's bound as `kayak_adventure_gallery` in `wrangler.jsonc`.
+
+### 3. Production secrets
+
+```bash
+npx wrangler secret put ADMIN_SECRET   # the password the owner types to log in
+npx wrangler secret put AUTH_SECRET    # internal signing key; generate with: openssl rand -base64 32
+```
+
+- Secrets are stored in Cloudflare, not in the repo, and are separate from the CI deploy token (`CLOUDFLARE_API_TOKEN`).
+- CI doesn't set them. They must exist on the deployed Worker before the admin works.
+- Changing `AUTH_SECRET` logs everyone out. Changing `ADMIN_SECRET` changes the password.
+
+### 4. Local secrets
+
+Copy [.dev.vars.example](../.dev.vars.example) to `.dev.vars` (gitignored) and fill in local values for both secrets.
+
+### Checking the setup
+
+```bash
+npm run check-config-local    # local KV + R2 round-trip
+npm run check-config-remote   # production KV + R2 round-trip and secret names
+```
+
+---
+
+## Bindings and types
+
+| Binding | Type | Defined in |
+|---|---|---|
+| `kayak_CMS_KV` | KV namespace | `wrangler.jsonc` → `kv_namespaces` |
+| `kayak_adventure_gallery` | R2 bucket (`kayak-adventure-gallery`) | `wrangler.jsonc` → `r2_buckets` |
+| `ADMIN_SECRET`, `AUTH_SECRET` | Secrets | `wrangler secret put` / `.dev.vars` |
+
+The typed environment is `CloudflareEnv` in [lib/types.ts](../lib/types.ts). After changing bindings, run `npx wrangler types` to regenerate `worker-configuration.d.ts`, and update `CloudflareEnv` to match.
+
+---
+
+## Data model
+
+Types are in [lib/types.ts](../lib/types.ts). Each collection is stored as **one JSON value under one KV key**:
+
+| KV key | Type | Notes |
+|---|---|---|
+| `gallery` | `GalleryItem[]` | `/gallery` page. Images and videos. |
+| `featured_gallery` | `GalleryItem[]` | Home page preview. Only images are shown publicly. |
+| `testimonials` | `Testimonial[]` | Rating 1–5 (default 5), platform (`google`, `facebook`, `instagram`, `whatsapp`, `tripadvisor`), optional avatar. |
+| `faqs` | `FAQItem[]` | If missing or empty, `DEFAULT_FAQS` is used. |
+| `settings` | `SiteSettings` | Merged over `DEFAULT_SETTINGS`. |
+
+`GalleryItem`, `Testimonial` and `FAQItem` have a `hidden` flag. Hidden items stay in the admin but are filtered out of public pages. List order in KV is display order.
+
+R2 object keys:
+
+| Prefix | Contents |
+|---|---|
+| `gallery/<uuid>.<ext>` | Gallery uploads |
+| `featured-gallery/<uuid>.<ext>` | Featured gallery uploads |
+| `avatars/<testimonial-id>.webp` | Testimonial avatars |
+
+---
+
+## Server code
+
+### Content module: [lib/content.ts](../lib/content.ts)
+
+- `getGallery`, `getFeaturedGallery`, `getTestimonials`, `getFAQs`, `getSiteSettings`: never throw. They fall back to `[]` or the defaults, so public pages still render if KV is unavailable.
+- `saveGallery`, `saveFeaturedGallery`, `saveTestimonials`, `saveFAQs`, `saveSiteSettings`: write the whole value and throw on failure.
+- `getContactLinks(settings)`: builds WhatsApp, `tel:` and `mailto:` URLs. It's also imported by client components, so this file must not become server-only.
+
+### Auth: [lib/auth.ts](../lib/auth.ts)
+
+- Cookie `ka_session`, valid for 8 hours. The token is `base64url(payload).base64url(HMAC)`, and the payload contains the expiry time.
+- `safeEqual()` compares the password in constant time using HMAC verify.
+- `isAuthed()` must be the first call in every protected route and in [app/admin/page.tsx](../app/admin/page.tsx).
+- The login route sets `httpOnly`, `sameSite: 'lax'`, and `secure` only over HTTPS (so it also works on `http://localhost`).
+
+### API routes
+
+| Route | Methods | Source |
+|---|---|---|
+| `/api/admin/login` | `POST { password }` | [login/route.ts](../app/api/admin/login/route.ts) |
+| `/api/admin/logout` | `POST` | [logout/route.ts](../app/api/admin/logout/route.ts) |
+| `/api/admin/gallery` | `POST` (multipart upload) · `PUT` · `DELETE` · `PATCH` | [gallery/route.ts](../app/api/admin/gallery/route.ts) → [lib/gallery-handlers.ts](../lib/gallery-handlers.ts) |
+| `/api/admin/featured-gallery` | same as gallery | [featured-gallery/route.ts](../app/api/admin/featured-gallery/route.ts) → [lib/gallery-handlers.ts](../lib/gallery-handlers.ts) |
+| `/api/admin/testimonials` | `POST` (multipart) · `PUT` (multipart or JSON) · `DELETE` · `PATCH` | [testimonials/route.ts](../app/api/admin/testimonials/route.ts) |
+| `/api/admin/faqs` | `POST` · `PUT` · `DELETE` · `PATCH` (JSON) | [faqs/route.ts](../app/api/admin/faqs/route.ts) |
+| `/api/admin/settings` | `GET` · `PUT` | [settings/route.ts](../app/api/admin/settings/route.ts) |
+| `/api/media/<r2-key>` | `GET` (public) | [media/[...key]/route.ts](../app/api/media/[...key]/route.ts) |
+
+Shared conventions for the admin routes:
+
+- `POST` creates, `PUT` updates the item with the given `id` (only the fields sent), `DELETE` takes `{ id }`, and `PATCH` reorders using `{ orderedIds }` (IDs not listed keep their order at the end).
+- Every change reads the whole list from KV, modifies it, and writes the whole list back.
+- Responses are `{ ok: true, ... }` on success, or `{ error }` with status 400, 401, 404 or 500.
+- Gallery upload form fields: `file`, `type` (`image` | `video`), `alt`, `span` (`normal` | `tall`), `width`, `height`.
+
+### Media route
+
+Streams files from R2 with the stored content type, supports partial downloads (`206`) so videos can seek, and sends `cache-control: public, max-age=31536000, immutable` (keys are unique per upload). Public pages use `src="/api/media/<key>"`.
+
+---
+
+## Admin UI
+
+- [app/admin/login/page.tsx](../app/admin/login/page.tsx): password form. On success it reloads to `/admin`.
+- [app/admin/page.tsx](../app/admin/page.tsx): Server Component and auth gate (`force-dynamic`). It redirects to the login page when the session is invalid, and loads all five collections in parallel.
+- [app/admin/AdminDashboard.tsx](../app/admin/AdminDashboard.tsx): client component that holds all list state and the success/error toast. Changes appear immediately and are saved in the background.
+- Tabs in [app/admin/_components/](../app/admin/_components/):
+  - **Gallery** (`GalleryTab`): switch between main and featured galleries, search and filter, edit alt/span/hidden, delete, reorder. Uploads go through `GalleryUploadCard`, which queues several files and uploads them **one at a time**, watermarking images first.
+  - **Testimonials** (`TestimonialsTab`, `TestimonialForm`, `EditTestimonialModal`): add or edit with rating, platform and avatar; hide; reorder; delete.
+  - **FAQs** (`FAQsTab`, `EditFAQModal`): add, edit, hide, reorder, delete.
+  - **Settings** (`SettingsTab`): announcement bar, WhatsApp/phone/email, opening hours, pricing notice.
+
+### Watermark: [lib/watermark.ts](../lib/watermark.ts)
+
+`watermarkImage(file)` returns `{ blob, width, height }`. It draws a round white badge with `/logo-with-no-text.svg` plus a "KAYAK / A D V E N T U R E" wordmark, centred along the bottom and scaled to the image size, and exports WebP at quality 0.92. It waits for web fonts to load so the Permanent Marker font renders. Only the watermarked file is uploaded; the original never leaves the browser.
+
+---
+
+## Public pages
+
+| Page | Reads | Notes |
+|---|---|---|
+| `/` ([app/page.tsx](../app/page.tsx)) | featured gallery, testimonials, FAQs, settings | Featured items: visible **images** only; falls back to the static images in `public/featured-images/` when empty. Testimonials: visible only; falls back to `defaultTestimonials` in `components/landing/Testimonials.tsx` when empty. |
+| `/gallery` ([app/gallery/page.tsx](../app/gallery/page.tsx)) | gallery, settings | Visible items, images and videos. |
+| `/about`, `/contact` | settings | Contact details from settings. |
+
+All of these use `export const dynamic = 'force-dynamic'`, because they read KV at request time and can't be prerendered at build time.
+
+---
+
+## Local development and testing
+
+```bash
+npm run dev       # fastest: Next dev server with emulated KV/R2 and .dev.vars secrets
+npm run preview   # closest to production: OpenNext build running in the local Workers runtime
+```
+
+Manual test checklist:
+
+1. Go to `/admin` while logged out → redirected to `/admin/login`. A wrong password shows an error.
+2. Log in → the dashboard loads.
+3. Gallery: upload several images → each is watermarked → they appear on `/gallery`. Upload a small MP4 → it plays and seeks.
+4. Featured gallery: upload an image → it appears in the home page preview.
+5. Edit alt text, toggle tall/normal, hide an item → `/gallery` updates. Reorder → the order changes. Delete → it's gone.
+6. Testimonials: add one with an avatar, rating and platform → it shows on `/`. Edit, hide, reorder, delete.
+7. FAQs: add, edit, hide, reorder, delete → `/` updates.
+8. Settings: turn on the announcement bar and change the contact details → every public page reflects them.
+9. Log out → `/admin` redirects to the login page.
+
+Deployment uses the GitHub Actions flow (push to `prod` → OpenNext build → `wrangler deploy`). See the [README](../README.md#deployment).
+
+---
+
+## Flags and constraints
+
+1. **Bookings and enquiries must not go in KV.** They need ordering, status filters and read-after-write consistency. Use **D1** (or a Durable Object, or a form service). This applies directly to the `feature/booking-integration` work.
+2. **Rapid edits can be lost.** KV is eventually consistent and every change rewrites the whole list, so back-to-back changes can overwrite each other. This is tracked in [known-issues.md](known-issues.md).
+3. **Videos aren't watermarked.** Canvas can only watermark still images; watermarking video needs re-encoding, which Workers can't do.
+4. **Keep videos small.** Uploads pass through the Worker, so the Worker request-body limit applies (about 100 MB on the free plan).
+5. **One shared password, no rate limiting.** To revoke access, rotate `AUTH_SECRET` and/or `ADMIN_SECRET`. For stronger protection, put Cloudflare Access in front of `/admin`. Login rate limiting is tracked in [known-issues.md](known-issues.md).
+6. **Originals aren't kept.** Only the watermarked WebP is stored, so changing the watermark later means re-uploading.
+7. **"Hidden" isn't private.** Hidden items are removed from listings, but their files are still served by `/api/media/<key>` to anyone who has the key.
+8. **Possible optimisation after go-live:** serve media from a public R2 custom domain (e.g. `img.kayakadventure.lk`) for CDN caching instead of going through the Worker.

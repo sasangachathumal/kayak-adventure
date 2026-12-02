@@ -74,4 +74,4 @@ Admin UI (client, app/admin)  ──fetch──▶  /api/admin/*  ──write─
 ## More context
 
 - [docs/known-issues.md](docs/known-issues.md) — open bugs, security hardening and SEO placeholders to fix.
-- [kayak-adventure-admin-implementation.md](kayak-adventure-admin-implementation.md) — original admin design spec (historical; code has since added FAQs, Settings, featured gallery, testimonial platforms).
+- [docs/admin-implementation.md](docs/admin-implementation.md) — admin/CMS guide: Cloudflare setup, data model, API routes, test checklist, design constraints. Update it when admin behaviour changes.

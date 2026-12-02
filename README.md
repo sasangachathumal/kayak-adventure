@@ -86,4 +86,4 @@ CI needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secre
 
 - [`CLAUDE.md`](CLAUDE.md): architecture, conventions, and gotchas (written for AI coding assistants, but useful for anyone)
 - [`docs/known-issues.md`](docs/known-issues.md): open bugs and improvement backlog
-- [`kayak-adventure-admin-implementation.md`](kayak-adventure-admin-implementation.md): original admin design spec (historical)
+- [`docs/admin-implementation.md`](docs/admin-implementation.md): admin panel guide (Cloudflare setup, data model, API routes, test checklist)

@@ -2,7 +2,6 @@ import { DEFAULT_SEO, localBusinessJsonLd } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 import type { Metadata } from "next";
 import {
-  Geist,
   Geist_Mono,
   Inter,
   Permanent_Marker,
@@ -14,11 +13,7 @@ import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
+// Monospace font, used via Tailwind's `font-mono` (mapped in globals.css)
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
@@ -52,7 +47,6 @@ export default function RootLayout({
         "h-full",
         "scroll-smooth",
         "antialiased",
-        geistSans.variable,
         geistMono.variable,
         inter.variable,
         playfairDisplay.variable,

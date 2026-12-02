@@ -1,4 +1,5 @@
-import { DEFAULT_SEO, localBusinessJsonLd } from "@/lib/seo";
+import { getSiteSettings } from "@/lib/content";
+import { DEFAULT_SEO, buildLocalBusinessJsonLd } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 import type { Metadata } from "next";
 import {
@@ -35,11 +36,16 @@ const permanentMarker = Permanent_Marker({
 export const metadata: Metadata = DEFAULT_SEO;
 
 // ─── Layout ───────────────────────────────────────────────────────────────────
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // Never throws: falls back to DEFAULT_SETTINGS if KV is unavailable
+  const settings = await getSiteSettings();
+  // Escape "<" so admin-edited values can't close the <script> tag
+  const jsonLd = JSON.stringify(buildLocalBusinessJsonLd(settings)).replace(/</g, "\\u003c");
+
   return (
     <html
       lang="en"
@@ -58,10 +64,7 @@ export default function RootLayout({
         {/* ── JSON-LD Structured Data ─────────────────────────────────────── */}
         <script
           type="application/ld+json"
-          // Next.js will HTML-escape this automatically
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify(localBusinessJsonLd),
-          }}
+          dangerouslySetInnerHTML={{ __html: jsonLd }}
         />
       </head>
       <body className="min-h-full flex flex-col">

@@ -23,11 +23,12 @@ Findings from a codebase review (2026-12-02). Tick items off or delete them as t
 
 ## SEO / content placeholders
 
-- [ ] `lib/seo.ts`: `verification.google` is `REPLACE_WITH_GOOGLE_VERIFICATION_CODE`.
-- [ ] `localBusinessJsonLd`: placeholder `telephone`, `email`, and `sameAs` (`YOUR_PAGE`, `94XXXXXXXXX`). Could be built from `getSiteSettings()` instead of hard-coded.
-- [ ] `localBusinessJsonLd.image` points at `/og-image.png`; the OG image route is `/opengraph-image(.png)`.
-- [ ] `app/sitemap.ts` lists `/tours`, which doesn't exist (404).
-- [ ] `app/robots.ts` doesn't disallow `/admin` and `/api`.
+- [x] `lib/seo.ts`: `verification.google` was a placeholder. (Done: removed. To do by owner: verify the domain in Google Search Console, preferably via a DNS TXT record in Cloudflare.)
+- [x] JSON-LD had placeholder `telephone`, `email` and `sameAs`. (Done: `buildLocalBusinessJsonLd(settings)` uses live site settings, the real Facebook page and `hasMap`; closing time corrected to 18:30.)
+- [x] JSON-LD image and `openGraph`/`twitter` images pointed at non-existent `/og-image.png` / `/opengraph-image.png`. (Done: all use `/opengraph-image`.)
+- [x] `app/sitemap.ts` listed `/tours`, which doesn't exist. (Done: removed.)
+- [x] `app/robots.ts` didn't block private routes. (Done: disallows `/admin` and `/api/admin/`; `/api/media/` stays crawlable.)
+- [ ] Add Instagram / TripAdvisor to JSON-LD `sameAs` once those profiles exist.
 
 ## Cleanup
 

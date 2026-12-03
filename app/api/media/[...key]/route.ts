@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { getEnv } from '@/lib/cf';
 import { parseRange } from '@/lib/http-range';
+import { isServableMediaType } from '@/lib/media-types';
 
 // Public media server for R2 objects. Supports single byte-range requests so
 // videos can seek. Keys are unique per upload, so responses are cached forever.
@@ -59,6 +60,14 @@ export async function GET(
 function baseHeaders(object: R2Object) {
   const headers = new Headers();
   object.writeHttpMetadata(headers);
+  // Only allowlisted image/video types render inline. Anything else (e.g. an SVG
+  // or HTML file stored before upload validation) is forced to a download so it
+  // can never run as a page on this origin.
+  if (!isServableMediaType(headers.get('content-type'))) {
+    headers.set('content-type', 'application/octet-stream');
+    headers.set('content-disposition', 'attachment');
+  }
+  headers.set('x-content-type-options', 'nosniff');
   headers.set('etag', object.httpEtag);
   headers.set('accept-ranges', 'bytes');
   headers.set('cache-control', 'public, max-age=31536000, immutable');

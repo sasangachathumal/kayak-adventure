@@ -14,10 +14,14 @@ Findings from a codebase review (2026-12-02). Tick items off or delete them as t
 ## Security hardening
 
 - [x] **No login rate limiting** on `POST /api/admin/login`. (Done: Workers Rate Limiting binding `LOGIN_RATE_LIMITER`, 5 attempts per IP per minute → `429`. If the limiter errors, the attempt is allowed and logged. Limits are per Cloudflare location and approximate.)
-- [ ] **Untrusted upload content types.** Gallery, featured-gallery and avatar uploads store `file.type` as sent by the client and `/api/media` serves it from the site origin. Allowlist image/video MIME types and reject everything else.
+- [x] **Untrusted upload content types.** Gallery, featured-gallery and avatar uploads stored `file.type` as sent by the client, and `/api/media` served it from the site origin. (Done: allowlists in `lib/media-types.ts`, with gallery images WebP/JPEG/PNG/AVIF, videos MP4/WebM/MOV, avatars JPEG/PNG/WebP; other types get `400`. `/api/media` sends `nosniff` and serves any non-allowlisted stored type as a download.)
 - [ ] **Hidden media still public.** `/api/media/[...key]` serves any R2 key regardless of `hidden`. Acceptable if "hidden" just means "not listed"; otherwise check the key against visible items.
 - [ ] **Settings accepts arbitrary fields.** `PUT /api/admin/settings` spreads the request body into stored settings. Whitelist fields and validate `announcement.linkUrl` (http/https or relative path only).
 - [ ] **Client-supplied testimonial `id`** is used in the avatar R2 key. Validate it's a UUID.
+
+## Dependencies
+
+- [ ] **Dependabot alerts.** On 2026-12-03 GitHub reported 52 vulnerabilities on the default branch (`prod`): 3 critical, 11 high, 30 moderate, 8 low. See the repo's Security → Dependabot tab. Triage which affect runtime code (vs dev/build tooling only), then upgrade or override.
 
 ## Bugs
 

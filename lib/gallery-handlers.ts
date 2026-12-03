@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getEnv } from './cf';
 import { isAuthed } from './auth';
 import { deleteFileBestEffort } from './r2';
+import { extensionFor, isGalleryImageType, isGalleryVideoType, normalizeMimeType } from './media-types';
 import type { GalleryItem } from './types';
 
 // Shared admin CRUD handlers for gallery-style collections stored as a list in KV
@@ -21,17 +22,6 @@ export interface GalleryHandlerConfig {
 
 const unauthorized = () => NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-const extFor = (ct: string) =>
-  ({
-    'image/webp': 'webp',
-    'image/jpeg': 'jpg',
-    'image/png': 'png',
-    'image/avif': 'avif',
-    'video/mp4': 'mp4',
-    'video/webm': 'webm',
-    'video/quicktime': 'mov',
-  }[ct] ?? 'bin');
-
 export function createGalleryHandlers({ getList, saveList, r2Prefix, defaultAlt }: GalleryHandlerConfig) {
   // Upload a file to R2 and prepend it to the list
   async function POST(req: NextRequest) {
@@ -42,12 +32,21 @@ export function createGalleryHandlers({ getList, saveList, r2Prefix, defaultAlt 
       const file = form.get('file') as File | null;
       if (!file) return NextResponse.json({ error: 'No file provided' }, { status: 400 });
 
-      const type = (form.get('type') as string) === 'video' ? 'video' : 'image';
+      // Trust only allowlisted types, and derive image/video from the file itself
+      const contentType = normalizeMimeType(file.type);
+      const type = isGalleryVideoType(contentType) ? 'video' : isGalleryImageType(contentType) ? 'image' : null;
+      if (!type) {
+        return NextResponse.json(
+          { error: 'Unsupported file type. Use WebP, JPEG, PNG or AVIF images, or MP4, WebM or MOV videos.' },
+          { status: 400 },
+        );
+      }
+
       const id = crypto.randomUUID();
-      const key = `${r2Prefix}/${id}.${extFor(file.type)}`;
+      const key = `${r2Prefix}/${id}.${extensionFor(contentType)}`;
 
       await env.kayak_adventure_gallery.put(key, await file.arrayBuffer(), {
-        httpMetadata: { contentType: file.type },
+        httpMetadata: { contentType },
       });
 
       const width = parseInt(form.get('width') as string, 10) || 800;
@@ -57,7 +56,7 @@ export function createGalleryHandlers({ getList, saveList, r2Prefix, defaultAlt 
         id,
         type,
         key,
-        contentType: file.type,
+        contentType,
         alt: (form.get('alt') as string) || defaultAlt,
         span: (form.get('span') as string) === 'tall' ? 'tall' : 'normal',
         width,

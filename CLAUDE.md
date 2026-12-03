@@ -42,7 +42,7 @@ Admin UI (client, app/admin)  ──fetch──▶  /api/admin/*  ──write─
 - **Content store**: [lib/content.ts](lib/content.ts). Each content type is one JSON array/object under a single KV key: `gallery`, `featured_gallery`, `testimonials`, `faqs`, `settings`. Two kinds of reads: rendering reads (`getGallery`, `getFeaturedGallery`, `getTestimonialsForSite`, `getFAQs`, `getSiteSettings`) never throw and fall back to `[]` / `null` / `DEFAULT_FAQS` / `DEFAULT_SETTINGS`; **admin write routes must use the strict `*ForWrite()` reads**, which throw on KV errors so a failed read can't be saved back as an empty list. A stored `null` means "never saved"; a stored `[]` is a deliberate empty list.
 - **Auth**: [lib/auth.ts](lib/auth.ts). Single password → HMAC-signed `ka_session` cookie (8h). Every protected route and `app/admin/page.tsx` must call `isAuthed()` first.
 - **Admin API pattern** (`app/api/admin/<resource>/route.ts`): `POST` create · `PUT` partial update by `id` · `DELETE` by `{ id }` · `PATCH` reorder by `{ orderedIds }`. Each is read-whole-list → mutate → write-whole-list. Responses are `{ ok: true, ... }` or `{ error }` with a status code. The gallery and featured-gallery routes are thin wrappers around `createGalleryHandlers()` in [lib/gallery-handlers.ts](lib/gallery-handlers.ts) (server-only); change shared gallery behaviour there.
-- **Media**: uploads go to R2 under `gallery/`, `featured-gallery/`, `avatars/`. Images are watermarked client-side ([lib/watermark.ts](lib/watermark.ts)) and converted to WebP before upload; videos are not.
+- **Media**: uploads go to R2 under `gallery/`, `featured-gallery/`, `avatars/`. Images are watermarked client-side ([lib/watermark.ts](lib/watermark.ts)) and converted to WebP before upload; videos are not. Allowed upload MIME types live in [lib/media-types.ts](lib/media-types.ts) (server validation, the avatar pickers' `accept` attribute, and the types `/api/media` serves inline).
 - **Admin UI**: [app/admin/AdminDashboard.tsx](app/admin/AdminDashboard.tsx) holds all list state and passes `setX` + `showFeedback` into tab components in `app/admin/_components/`. Updates are optimistic.
 - **SEO**: [lib/seo.ts](lib/seo.ts) — `DEFAULT_SEO`, `buildMetadata(overrides)` for per-page metadata, JSON-LD helpers. Every public page exports `metadata = buildMetadata({...})`.
 
@@ -63,7 +63,7 @@ Admin UI (client, app/admin)  ──fetch──▶  /api/admin/*  ──write─
 - KV is eventually consistent and admin writes are read-modify-write, so rapid successive edits can lose data. Don't store anything transactional (e.g. bookings) this way — prefer D1 or a Durable Object.
 - Home-page section rules (`app/page.tsx`, visibility predicates in `lib/visibility.ts`, shared with the admin "hidden on the website" notices): FAQs and testimonials show built-in content when never saved or KV fails, and are **left off the page** when the saved list has nothing visible. The featured gallery is never hidden: its carousel always pads with built-in photos.
 - Deletes update the KV list first, then remove the R2 file best-effort (`lib/r2.ts`).
-- `/api/media/*` serves any R2 key; `hidden` only filters listings.
+- `/api/media/*` serves any R2 key; `hidden` only filters listings. Types outside the allowlist are served as downloads (`application/octet-stream`), always with `nosniff`.
 - Run anything needing real bindings through `npm run dev` / `npm run preview`, not plain `node`.
 
 ## Branches & deploy

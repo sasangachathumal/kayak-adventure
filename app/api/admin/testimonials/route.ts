@@ -3,9 +3,12 @@ import { getEnv } from '@/lib/cf';
 import { isAuthed } from '@/lib/auth';
 import { getTestimonialsForWrite, saveTestimonials } from '@/lib/content';
 import { deleteFileBestEffort } from '@/lib/r2';
+import { isAvatarType, normalizeMimeType } from '@/lib/media-types';
 import type { Testimonial, TestimonialPlatform } from '@/lib/types';
 
 const unauthorized = () => NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+const unsupportedAvatar = () =>
+  NextResponse.json({ error: 'Unsupported avatar type. Use a JPEG, PNG or WebP image.' }, { status: 400 });
 
 export async function POST(req: NextRequest) {
   if (!(await isAuthed())) return unauthorized();
@@ -17,9 +20,10 @@ export async function POST(req: NextRequest) {
     const avatar = form.get('avatar') as File | null;
     let avatarKey: string | undefined;
     if (avatar && avatar.size > 0) {
+      if (!isAvatarType(avatar.type)) return unsupportedAvatar();
       avatarKey = `avatars/${id}.webp`;
       await env.kayak_adventure_gallery.put(avatarKey, await avatar.arrayBuffer(), {
-        httpMetadata: { contentType: avatar.type },
+        httpMetadata: { contentType: normalizeMimeType(avatar.type) },
       });
     }
 
@@ -79,9 +83,10 @@ export async function PUT(req: NextRequest) {
 
       const avatar = form.get('avatar') as File | null;
       if (avatar && avatar.size > 0) {
+        if (!isAvatarType(avatar.type)) return unsupportedAvatar();
         avatarKey = `avatars/${id}.webp`;
         await env.kayak_adventure_gallery.put(avatarKey, await avatar.arrayBuffer(), {
-          httpMetadata: { contentType: avatar.type },
+          httpMetadata: { contentType: normalizeMimeType(avatar.type) },
         });
       }
     } else {

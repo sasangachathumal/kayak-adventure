@@ -135,11 +135,16 @@ Shared conventions for the admin routes:
 - Every change reads the whole list from KV (strict read), modifies it, and writes the whole list back.
 - `DELETE` updates the KV list first, then deletes the R2 file best-effort ([lib/r2.ts](../lib/r2.ts)). If the file delete fails, an unused file is left in R2 (logged), but the site never shows an item whose file is missing.
 - Responses are `{ ok: true, ... }` on success, or `{ error }` with status 400, 401, 404 or 500.
-- Gallery upload form fields: `file`, `type` (`image` | `video`), `alt`, `span` (`normal` | `tall`), `width`, `height`.
+- Gallery upload form fields: `file`, `alt`, `span` (`normal` | `tall`), `width`, `height`. The client also sends `type`, but the server ignores it and decides image or video from the file's MIME type.
+- Upload types are allowlisted in [lib/media-types.ts](../lib/media-types.ts); anything else gets a `400`:
+  - Gallery and featured gallery: `image/webp`, `image/jpeg`, `image/png`, `image/avif`, `video/mp4`, `video/webm`, `video/quicktime`. (The admin page only sends WebP images and MP4/WebM videos.)
+  - Testimonial avatars: `image/jpeg`, `image/png`, `image/webp`. The avatar file pickers use the same list. SVG is never accepted, because it can carry scripts.
 
 ### Media route
 
 Streams files from R2 with the stored content type, supports partial downloads (`206`) so videos can seek, and sends `cache-control: public, max-age=31536000, immutable` (keys are unique per upload). Public pages use `src="/api/media/<key>"`.
+
+Every response has `X-Content-Type-Options: nosniff`. A stored type outside the upload allowlists (for example, a file uploaded before validation existed) is served as `application/octet-stream` with `Content-Disposition: attachment`, so it downloads instead of rendering on the site's origin.
 
 ---
 

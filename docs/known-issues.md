@@ -23,7 +23,7 @@ Findings from a codebase review (2026-12-02). Tick items off or delete them as t
 
 - [ ] **Dependabot alerts.** On 2026-12-03 GitHub reported 52 vulnerabilities on the default branch (`prod`): 3 critical, 11 high, 30 moderate, 8 low. See the repo's Security → Dependabot tab. Triage which affect runtime code (vs dev/build tooling only), then upgrade or override.
   - [x] Batch 1, runtime: `next` + `eslint-config-next` 16.3.4 → 16.4.6, which fixes all `next` advisories (incl. RCE in `next/og` `ImageResponse`, used by `app/opengraph-image.tsx`) and brings `sharp` to 0.35.6.
-  - [ ] Batch 2, build/deploy: `@opennextjs/cloudflare` → 1.20.19 (needs `next` ≥ 16.4.5 and `wrangler` ≥ 4.148), `wrangler` → 4.170, then `npx wrangler types`.
+  - [x] Batch 2, build/deploy: `@opennextjs/cloudflare` 1.20.2 → 1.20.19 (needs `next` ≥ 16.4.5 and `wrangler` ≥ 4.148), `wrangler` 4.136.2 → 4.170.0, and `worker-configuration.d.ts` regenerated.
   - [ ] Batch 3, dev tooling: `typescript-eslint`, `shadcn`, then `npm audit fix` for remaining transitive packages (`source-map-js`, `cross-spawn`, `brace-expansion`, …).
 
 ## Bugs

@@ -27,7 +27,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
-    "@opennextjs/cloudflare": "^1.20.2",
+    "@opennextjs/cloudflare": "^1.20.19",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
@@ -41,6 +41,6 @@
     "tailwindcss": "^4",
     "typescript": "^5",
     "typescript-eslint": "^8.65.0",
-    "wrangler": "^4.136.2"
+    "wrangler": "^4.170.0"
   }
 }

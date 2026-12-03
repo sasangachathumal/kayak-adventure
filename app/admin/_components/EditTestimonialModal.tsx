@@ -191,6 +191,11 @@ function EditTestimonialForm({
                 <span>Hidden</span>
               </button>
             </div>
+            {hidden && testimonial.avatarKey && (
+              <p className="mt-2 text-[11px] leading-snug text-zinc-500">
+                Hiding removes the review from the website. Anyone who already has the avatar photo link can still open it.
+              </p>
+            )}
           </div>
         </div>
 

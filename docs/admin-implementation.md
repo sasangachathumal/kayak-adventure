@@ -223,5 +223,5 @@ Deployment uses the GitHub Actions flow (push to `prod` → OpenNext build → `
 4. **Keep videos small.** Uploads pass through the Worker, so the Worker request-body limit applies (about 100 MB on the free plan).
 5. **One shared password.** Login is rate limited (5 attempts / minute per IP). To revoke access, rotate `AUTH_SECRET` and/or `ADMIN_SECRET`. For stronger protection, put Cloudflare Access in front of `/admin`.
 6. **Originals aren't kept.** Only the watermarked WebP is stored, so changing the watermark later means re-uploading.
-7. **"Hidden" isn't private.** Hidden items are removed from listings, but their files are still served by `/api/media/<key>` to anyone who has the key.
+7. **"Hidden" means "not listed", not "private".** This was decided on 2026-12-03. Hidden items are removed from public pages, but their files are still served by `/api/media/<key>` to anyone who has the link. Keys are random UUIDs, so they can't be guessed. Media is also cached for a year, so blocking would not reliably take effect anyway. The gallery and testimonial edit modals say this when "Hidden" is selected. To remove a file completely, delete the item.
 8. **Possible optimisation after go-live:** serve media from a public R2 custom domain (e.g. `img.kayakadventure.lk`) for CDN caching instead of going through the Worker.

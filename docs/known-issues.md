@@ -13,7 +13,7 @@ Findings from a codebase review (2026-12-02). Tick items off or delete them as t
 
 ## Security hardening
 
-- [ ] **No login rate limiting** on `POST /api/admin/login`. Add Cloudflare rate limiting (WAF rule or Workers Rate Limiting binding) or a KV-backed attempt counter.
+- [x] **No login rate limiting** on `POST /api/admin/login`. (Done: Workers Rate Limiting binding `LOGIN_RATE_LIMITER`, 5 attempts per IP per minute → `429`. If the limiter errors, the attempt is allowed and logged. Limits are per Cloudflare location and approximate.)
 - [ ] **Untrusted upload content types.** Gallery, featured-gallery and avatar uploads store `file.type` as sent by the client and `/api/media` serves it from the site origin. Allowlist image/video MIME types and reject everything else.
 - [ ] **Hidden media still public.** `/api/media/[...key]` serves any R2 key regardless of `hidden`. Acceptable if "hidden" just means "not listed"; otherwise check the key against visible items.
 - [ ] **Settings accepts arbitrary fields.** `PUT /api/admin/settings` spreads the request body into stored settings. Whitelist fields and validate `announcement.linkUrl` (http/https or relative path only).

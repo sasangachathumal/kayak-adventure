@@ -62,6 +62,7 @@ Bindings are defined in [`wrangler.jsonc`](wrangler.jsonc):
 |---|---|---|
 | `kayak_CMS_KV` | KV namespace | Content (gallery lists, testimonials, FAQs, settings) |
 | `kayak_adventure_gallery` | R2 bucket | Uploaded images, videos, avatars |
+| `LOGIN_RATE_LIMITER` | Rate limiter | Admin login: 5 attempts per IP per minute |
 
 Production secrets are set once per Worker:
 

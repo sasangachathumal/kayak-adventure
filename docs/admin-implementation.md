@@ -67,6 +67,7 @@ npm run check-config-remote   # production KV + R2 round-trip and secret names
 |---|---|---|
 | `kayak_CMS_KV` | KV namespace | `wrangler.jsonc` → `kv_namespaces` |
 | `kayak_adventure_gallery` | R2 bucket (`kayak-adventure-gallery`) | `wrangler.jsonc` → `r2_buckets` |
+| `LOGIN_RATE_LIMITER` | Rate limiter (5 requests / 60s) | `wrangler.jsonc` → `ratelimits` |
 | `ADMIN_SECRET`, `AUTH_SECRET` | Secrets | `wrangler secret put` / `.dev.vars` |
 
 The typed environment is `CloudflareEnv` in [lib/types.ts](../lib/types.ts). After changing bindings, run `npx wrangler types` to regenerate `worker-configuration.d.ts`, and update `CloudflareEnv` to match.
@@ -113,6 +114,7 @@ R2 object keys:
 - `safeEqual()` compares the password in constant time using HMAC verify.
 - `isAuthed()` must be the first call in every protected route and in [app/admin/page.tsx](../app/admin/page.tsx).
 - The login route sets `httpOnly`, `sameSite: 'lax'`, and `secure` only over HTTPS (so it also works on `http://localhost`).
+- Login is rate limited per IP (`cf-connecting-ip`) through `LOGIN_RATE_LIMITER`: 5 attempts per minute, successful or not; after that it returns `429` with `Retry-After: 60`, and the login page shows the message. If the limiter call errors, the attempt is allowed and the error is logged (fail open). Limits are counted per Cloudflare location and are approximate.
 
 ### API routes
 
@@ -209,7 +211,7 @@ Deployment uses the GitHub Actions flow (push to `prod` → OpenNext build → `
 2. **Rapid edits can be lost.** KV is eventually consistent and every change rewrites the whole list, so back-to-back changes can overwrite each other. This is tracked in [known-issues.md](known-issues.md).
 3. **Videos aren't watermarked.** Canvas can only watermark still images; watermarking video needs re-encoding, which Workers can't do.
 4. **Keep videos small.** Uploads pass through the Worker, so the Worker request-body limit applies (about 100 MB on the free plan).
-5. **One shared password, no rate limiting.** To revoke access, rotate `AUTH_SECRET` and/or `ADMIN_SECRET`. For stronger protection, put Cloudflare Access in front of `/admin`. Login rate limiting is tracked in [known-issues.md](known-issues.md).
+5. **One shared password.** Login is rate limited (5 attempts / minute per IP). To revoke access, rotate `AUTH_SECRET` and/or `ADMIN_SECRET`. For stronger protection, put Cloudflare Access in front of `/admin`.
 6. **Originals aren't kept.** Only the watermarked WebP is stored, so changing the watermark later means re-uploading.
 7. **"Hidden" isn't private.** Hidden items are removed from listings, but their files are still served by `/api/media/<key>` to anyone who has the key.
 8. **Possible optimisation after go-live:** serve media from a public R2 custom domain (e.g. `img.kayakadventure.lk`) for CDN caching instead of going through the Worker.

@@ -65,6 +65,8 @@ Admin UI (client, app/admin)  ──fetch──▶  /api/admin/*  ──write─
 - Deletes update the KV list first, then remove the R2 file best-effort (`lib/r2.ts`).
 - `/api/media/*` serves any R2 key; `hidden` only filters listings. Types outside the allowlist are served as downloads (`application/octet-stream`), always with `nosniff`.
 - Run anything needing real bindings through `npm run dev` / `npm run preview`, not plain `node`.
+- PR previews (`wrangler versions upload`) currently use the **production** bindings (KV, R2), so admin edits on a preview change live content. A separate staging environment is planned as step 1 of the booking feature ([docs/booking-feature.md](docs/booking-feature.md)).
+- CI runs Node 22 / npm 10 with `npm ci`; a lock file written by a newer local npm can fail there. After dependency changes, check with `npx -y npm@10 ci --dry-run --ignore-scripts`.
 
 ## Branches & deploy
 
@@ -77,3 +79,5 @@ Admin UI (client, app/admin)  ──fetch──▶  /api/admin/*  ──write─
 
 - [docs/known-issues.md](docs/known-issues.md) — open bugs, security hardening and SEO placeholders to fix.
 - [docs/admin-implementation.md](docs/admin-implementation.md) — admin/CMS guide: Cloudflare setup, data model, API routes, test checklist, design constraints. Update it when admin behaviour changes.
+- [docs/booking-feature.md](docs/booking-feature.md) — **booking feature design and source of truth** (decisions, status machine, D1 schema, API contracts, emails, staging, delivery steps, Phase 2 WhatsApp). Read it before any booking work; update it (and its change log) whenever the implementation differs. Build only the delivery step the user asks for.
+- [docs/booking-setup.md](docs/booking-setup.md) — owner's Cloudflare/Meta setup checklist for bookings (the owner runs these; never run them against production yourself).

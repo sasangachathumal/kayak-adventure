@@ -139,6 +139,10 @@ Shared conventions for the admin routes:
 - Upload types are allowlisted in [lib/media-types.ts](../lib/media-types.ts); anything else gets a `400`:
   - Gallery and featured gallery: `image/webp`, `image/jpeg`, `image/png`, `image/avif`, `video/mp4`, `video/webm`, `video/quicktime`. (The admin page only sends WebP images and MP4/WebM/MOV videos; its picker uses the same video list. MOV playback depends on the browser and codec: H.264 MOV plays in most browsers, HEVC often doesn't.)
   - Testimonial avatars: `image/jpeg`, `image/png`, `image/webp`. The avatar file pickers use the same list. SVG is never accepted, because it can carry scripts.
+- `PUT /api/admin/settings` is validated by [lib/settings-input.ts](../lib/settings-input.ts):
+  - Only known fields are kept: `whatsappNumber`, `phoneNumber`, `email`, `operatingHours`, `tourPricingNotice`, and `announcement` (`enabled`, `text`, `linkText`, `linkUrl`). Unknown fields, in the request or already stored, are dropped on save.
+  - Text fields must be strings of at most 500 characters. Values are stored as sent; there are no phone or email format rules.
+  - `announcement.linkUrl` (when not empty) must be a site path (`/contact`) or an `https:`, `http:`, `tel:` or `mailto:` link ([lib/safe-url.ts](../lib/safe-url.ts)). Anything else, such as `javascript:`, `data:` or `//host`, gets a `400` and nothing is saved. The public `AnnouncementBar` runs the same check and doesn't render a link that fails it.
 
 ### Media route
 

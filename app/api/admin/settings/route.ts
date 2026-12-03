@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isAuthed } from '@/lib/auth';
 import { getSiteSettings, getSiteSettingsForWrite, saveSiteSettings } from '@/lib/content';
+import { parseSettingsInput, pickKnownSettings } from '@/lib/settings-input';
 import type { SiteSettings } from '@/lib/types';
 
 const unauthorized = () => NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -19,21 +20,13 @@ export async function GET() {
 export async function PUT(req: NextRequest) {
   if (!(await isAuthed())) return unauthorized();
   try {
-    const body = (await req.json().catch(() => ({}))) as Partial<SiteSettings>;
-    const current = await getSiteSettingsForWrite();
+    const body: unknown = await req.json().catch(() => null);
+    const input = parseSettingsInput(body);
+    if (!input.ok) return NextResponse.json({ error: input.error }, { status: 400 });
 
-    const updated: SiteSettings = {
-      ...current,
-      ...body,
-      announcement: body.announcement
-        ? {
-            enabled: Boolean(body.announcement.enabled),
-            text: body.announcement.text || '',
-            linkText: body.announcement.linkText,
-            linkUrl: body.announcement.linkUrl,
-          }
-        : current.announcement,
-    };
+    const current = await getSiteSettingsForWrite();
+    // Known fields only: unknown fields in the request or already stored are dropped
+    const updated: SiteSettings = { ...pickKnownSettings(current), ...input.settings };
 
     await saveSiteSettings(updated);
     return NextResponse.json({ ok: true, settings: updated });

@@ -94,7 +94,7 @@ R2 object keys:
 |---|---|
 | `gallery/<uuid>.<ext>` | Gallery uploads |
 | `featured-gallery/<uuid>.<ext>` | Featured gallery uploads |
-| `avatars/<testimonial-id>.webp` | Testimonial avatars |
+| `avatars/<uuid>.<ext>` | Testimonial avatars: a new random key for every upload. Older avatars may still use `avatars/<testimonial-id>.webp`. |
 
 ---
 
@@ -139,6 +139,7 @@ Shared conventions for the admin routes:
 - Upload types are allowlisted in [lib/media-types.ts](../lib/media-types.ts); anything else gets a `400`:
   - Gallery and featured gallery: `image/webp`, `image/jpeg`, `image/png`, `image/avif`, `video/mp4`, `video/webm`, `video/quicktime`. (The admin page only sends WebP images and MP4/WebM/MOV videos; its picker uses the same video list. MOV playback depends on the browser and codec: H.264 MOV plays in most browsers, HEVC often doesn't.)
   - Testimonial avatars: `image/jpeg`, `image/png`, `image/webp`. The avatar file pickers use the same list. SVG is never accepted, because it can carry scripts.
+- Testimonials: `POST` always generates the `id` on the server (a client-sent `id` is ignored). On `PUT`, the testimonial is looked up first (`404` if it's missing), and a new avatar is stored under a fresh random key. After the list is saved, the old avatar file is deleted best-effort. Avatar keys are never built from client input, and the new key per upload means a replaced avatar can't be served from the year-long media cache.
 - `PUT /api/admin/settings` is validated by [lib/settings-input.ts](../lib/settings-input.ts):
   - Only known fields are kept: `whatsappNumber`, `phoneNumber`, `email`, `operatingHours`, `tourPricingNotice`, and `announcement` (`enabled`, `text`, `linkText`, `linkUrl`). Unknown fields, in the request or already stored, are dropped on save.
   - Text fields must be strings of at most 500 characters. Values are stored as sent; there are no phone or email format rules.

@@ -17,7 +17,7 @@ Findings from a codebase review (2026-12-02). Tick items off or delete them as t
 - [x] **Untrusted upload content types.** Gallery, featured-gallery and avatar uploads stored `file.type` as sent by the client, and `/api/media` served it from the site origin. (Done: allowlists in `lib/media-types.ts`, with gallery images WebP/JPEG/PNG/AVIF, videos MP4/WebM/MOV, avatars JPEG/PNG/WebP; other types get `400`. `/api/media` sends `nosniff` and serves any non-allowlisted stored type as a download.)
 - [ ] **Hidden media still public.** `/api/media/[...key]` serves any R2 key regardless of `hidden`. Acceptable if "hidden" just means "not listed"; otherwise check the key against visible items.
 - [x] **Settings accepts arbitrary fields.** `PUT /api/admin/settings` spread the request body into stored settings. (Done: `lib/settings-input.ts` keeps only known fields, which must be strings of at most 500 characters. `announcement.linkUrl` must be a site path or an http/https/tel/mailto link (`lib/safe-url.ts`), otherwise the save gets a `400`. `AnnouncementBar` also skips unsafe stored links.)
-- [ ] **Client-supplied testimonial `id`** is used in the avatar R2 key. Validate it's a UUID.
+- [x] **Client-supplied testimonial `id`** was used in the avatar R2 key. (Done: `POST` ignores any client id and generates one. `PUT` checks that the testimonial exists before uploading. Avatars go to `avatars/<random uuid>.<ext>`, and the old file is deleted best-effort after save, which also fixes replaced avatars sticking in the year-long media cache.)
 
 ## Dependencies
 

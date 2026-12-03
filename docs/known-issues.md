@@ -24,7 +24,8 @@ Findings from a codebase review (2026-12-02). Tick items off or delete them as t
 - [ ] **Dependabot alerts.** On 2026-12-03 GitHub reported 52 vulnerabilities on the default branch (`prod`): 3 critical, 11 high, 30 moderate, 8 low. See the repo's Security → Dependabot tab. Triage which affect runtime code (vs dev/build tooling only), then upgrade or override.
   - [x] Batch 1, runtime: `next` + `eslint-config-next` 16.3.4 → 16.4.6, which fixes all `next` advisories (incl. RCE in `next/og` `ImageResponse`, used by `app/opengraph-image.tsx`) and brings `sharp` to 0.35.6.
   - [x] Batch 2, build/deploy: `@opennextjs/cloudflare` 1.20.2 → 1.20.19 (needs `next` ≥ 16.4.5 and `wrangler` ≥ 4.148), `wrangler` 4.136.2 → 4.170.0, and `worker-configuration.d.ts` regenerated.
-  - [ ] Batch 3, dev tooling: `typescript-eslint`, `shadcn`, then `npm audit fix` for remaining transitive packages (`source-map-js`, `cross-spawn`, `brace-expansion`, …).
+  - [x] Batch 3, dev tooling: `typescript-eslint` 8.65 → 8.74, `shadcn` 4.13 → 4.24, then `npm audit fix` (no `--force`) for transitive packages (`source-map-js`, `cross-spawn`, `proxy-addr`, `brace-expansion`, `undici`, …). `npm audit --omit=dev` now reports 0.
+  - [ ] Remaining (2026-12-03): 7 findings (4 high, 3 moderate), dev/build tooling only, in two chains pinned by the latest releases: `ws` 8.21 via `wrangler` → `miniflare` (local dev server), and `terser` 5.46 via `@opennextjs/cloudflare` → `@opennextjs/aws` → `@node-minify/terser` (build step). `npm audit fix --force` "fixes" them by *downgrading* to wrangler 3 / OpenNext 0.2, so don't run it. Wait for upstream releases, or add npm `overrides` (`ws` ≥ 8.23, `terser` ≥ 5.51.3).
 
 ## Bugs
 

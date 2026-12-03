@@ -137,7 +137,7 @@ Shared conventions for the admin routes:
 - Responses are `{ ok: true, ... }` on success, or `{ error }` with status 400, 401, 404 or 500.
 - Gallery upload form fields: `file`, `alt`, `span` (`normal` | `tall`), `width`, `height`. The client also sends `type`, but the server ignores it and decides image or video from the file's MIME type.
 - Upload types are allowlisted in [lib/media-types.ts](../lib/media-types.ts); anything else gets a `400`:
-  - Gallery and featured gallery: `image/webp`, `image/jpeg`, `image/png`, `image/avif`, `video/mp4`, `video/webm`, `video/quicktime`. (The admin page only sends WebP images and MP4/WebM videos.)
+  - Gallery and featured gallery: `image/webp`, `image/jpeg`, `image/png`, `image/avif`, `video/mp4`, `video/webm`, `video/quicktime`. (The admin page only sends WebP images and MP4/WebM/MOV videos; its picker uses the same video list. MOV playback depends on the browser and codec: H.264 MOV plays in most browsers, HEVC often doesn't.)
   - Testimonial avatars: `image/jpeg`, `image/png`, `image/webp`. The avatar file pickers use the same list. SVG is never accepted, because it can carry scripts.
 
 ### Media route

@@ -69,7 +69,8 @@ Admin UI (client, app/admin)  ──fetch──▶  /api/admin/*  ──write─
 ## Branches & deploy
 
 - `prod` → production deploy (`.github/workflows/deploy.yml`). PRs into `prod` run lint + typecheck + build and publish a preview at `https://<branch-alias>-kayak-adventure.sasanga-dev.workers.dev`.
-- `dev` is the integration branch; `trunk` is the default branch on GitHub but lags `prod`.
+- `prod` is the default branch on GitHub. `dev` is the integration branch; `trunk` is an old branch that lags `prod`.
+- Open PRs with `prod` as the base from the start. Changing the base afterwards only sends an `edited` event, which the PR workflows ignore; close and reopen the PR (or push a commit) to trigger them.
 - Feature branches: `feature/<name>`. Commit style: Conventional Commits (`feat(scope): ...`, `fix(...)`, `chore(...)`).
 
 ## More context

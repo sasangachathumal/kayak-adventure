@@ -13,7 +13,6 @@ import {
   Layers,
   FileImage,
   Video,
-  Trash2,
 } from 'lucide-react';
 import { watermarkImage } from '@/lib/watermark';
 import type { GalleryItem } from '@/lib/types';

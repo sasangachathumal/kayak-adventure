@@ -36,7 +36,7 @@ Out of scope: online payment, live availability and time slots, multiple tour pa
 | D10 | **Cloudflare Turnstile** on the form, plus a **per-IP rate limit**. | It's a public form that sends emails, so it needs protection from bots and spam. |
 | D11 | **Customer manage link:** view status and cancel. | Customers can withdraw without messaging, and the owner is notified. |
 | D12 | **Privacy:** a short note under the form; the owner can delete a booking. No automatic deletion. | Personal data is stored (name, email, phone, country). |
-| D13 | **Separate staging environment** for PR previews (own Worker, D1, KV, R2). | PR previews currently use **production** bindings, so testing a preview edits live CMS data and would create real bookings and send real emails. |
+| D13 | **Separate staging environment** for PR previews (own Worker, D1, KV, R2). | PR previews used to use **production** bindings, so testing a preview edited live CMS data and would have created real bookings and sent real emails. Done in step 1. |
 | D14 | **The owner creates all Cloudflare resources**, following the steps in [booking-setup.md](booking-setup.md). | The developer never touches production. |
 | D15 | **Delivery is phased:** docs, then staging, D1, form, admin, emails, manage link, entry points. One commit per step, each tested by the owner. | Small, verifiable steps. |
 
@@ -75,14 +75,16 @@ Admin "Bookings" tab  ──▶  /api/admin/bookings[/<id>]  (list, detail, acti
 |---|---|---|
 | Worker | `kayak-adventure` | `kayak-adventure-staging` (`wrangler.jsonc` → `env.staging`) |
 | Used by | `deploy.yml` (push to `prod`) | `pr-preview.yml` (`versions upload --env staging --preview-alias …`) |
-| D1 | `kayak-adventure-db` | `kayak-adventure-db-staging` |
-| KV / R2 | current production | separate staging KV namespace and `kayak-adventure-gallery-staging` |
-| Turnstile | production widget | staging widget |
+| D1 (`kayak_adventure_db`) | `kayak-adventure-db` (`dfb890c4-…`) | `kayak-adventure-db-staging` (`7f8f94c6-…`) |
+| KV (`kayak_CMS_KV`) | `3d2b3fce…` | `d99f6cfd…` |
+| R2 (`kayak_adventure_gallery`) | `kayak-adventure-gallery` | `kayak-adventure-gallery-staging` |
+| Login rate limit (`LOGIN_RATE_LIMITER`) | namespace `1001` | namespace `2001` |
+| Turnstile site key | `0x4AAAAAAGgAafhYBgAjACzd` | `0x4AAAAAAGgAmYljT9yg2cbK` |
 | `BOOKING_NOTIFY_TO` | owner's address | a test address |
 
-- Bindings are **not inherited** by wrangler environments, so every binding is repeated in `env.staging`.
-- **Migrations** (`migrations/*.sql`, `wrangler d1 migrations`) are applied in CI **before** the code deploys: `pr-preview.yml` runs `wrangler d1 migrations apply DB --remote --env staging`, and `deploy.yml` runs `wrangler d1 migrations apply DB --remote`. So migrations must be **additive and backward compatible**: never drop or rename a column the running code still uses.
-- **Local:** `npm run dev` uses local D1 (`npx wrangler d1 migrations apply DB --local`), Turnstile test keys in `.dev.vars`, and local email simulation.
+- Bindings are **not inherited** by wrangler environments, so every binding is repeated in `env.staging` **with the same binding name**, pointing at the staging resource. The code never knows which environment it runs in.
+- **Migrations** (`migrations/*.sql`, `wrangler d1 migrations`) are applied in CI **before** the code deploys: `pr-preview.yml` runs `wrangler d1 migrations apply kayak_adventure_db --remote --env staging`, and `deploy.yml` runs `wrangler d1 migrations apply kayak_adventure_db --remote`. So migrations must be **additive and backward compatible**: never drop or rename a column the running code still uses.
+- **Local:** `npm run dev` uses local D1 (`npx wrangler d1 migrations apply kayak_adventure_db --local`), Turnstile test keys in `.dev.vars`, and local email simulation.
 
 ---
 
@@ -109,7 +111,7 @@ Implemented as pure logic in `lib/bookings/transitions.ts` (allowed actions per 
 
 ## 5. Data model
 
-D1 database, binding **`DB`**. First migration: `migrations/0001_bookings.sql`.
+D1 database, binding **`kayak_adventure_db`**. First migration: `migrations/0001_bookings.sql`.
 
 ### `bookings`
 
@@ -285,7 +287,7 @@ Shared modules are **pure** and safe to use on the client; server modules carry 
 
 **Changed**
 - `wrangler.jsonc`:
-  - new bindings: `d1_databases` (`DB`), `send_email` (`EMAIL`), and a second `ratelimits` entry (`BOOKING_RATE_LIMITER`);
+  - new bindings: `d1_databases` (`kayak_adventure_db`, added in step 1), `send_email` (`EMAIL`), and a second `ratelimits` entry (`BOOKING_RATE_LIMITER`);
   - `vars`: `SITE_URL`, `TURNSTILE_SITE_KEY`, `BOOKING_NOTIFY_TO`, `BOOKING_FROM`;
   - an **`env.staging`** block that repeats all bindings with the staging resources.
 
@@ -310,7 +312,7 @@ One commit per step. Each step runs typecheck and lint, plus `npx -y npm@10 ci -
 | Step | Content | Owner test |
 |---|---|---|
 | 0 | **This documentation** | Review the docs; confirm or change the defaults (§2) |
-| 1 | Staging environment: `env.staging` and the `pr-preview.yml` change | The preview runs on the staging Worker; admin edits don't touch production |
+| 1 (built 2026-12-05) | Staging environment: `env.staging` (KV, R2, D1, rate limit) and the `pr-preview.yml` change. The D1 binding is declared in both environments; no code uses it yet. | The preview runs on the staging Worker; admin edits don't touch production |
 | 2 | D1 groundwork: binding, migration, `repo.ts`, `transitions.ts`, CI migration steps | Migrations applied on staging; the site still works |
 | 3 | `/book` form, API, Turnstile, rate limit, success screen with WhatsApp handoff (no emails yet) | Submit valid and invalid requests; rate limit; the row appears in staging D1 |
 | 4 | Admin Bookings tab: list, detail, all actions, delete | Every action, including `409` on a stale status |
@@ -366,3 +368,4 @@ Planned design:
 | Date | Change |
 |---|---|
 | 2026-12-03 | Initial design (Phase 1 + Phase 2 outline). |
+| 2026-12-05 | Step 1: staging environment added. The D1 binding is named `kayak_adventure_db` (matching the existing naming style) instead of `DB`. Resource IDs recorded in §3. Staging uses the same binding names as production. |

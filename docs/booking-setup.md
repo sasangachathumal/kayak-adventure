@@ -45,32 +45,38 @@ Dashboard → **Turnstile → Add widget**, mode **Managed**:
 Send both **site keys**. Keep both **secret keys** for step B1. Don't paste secret keys into chat or files.
 
 ### A6. CI API token permission
-The GitHub secret `CLOUDFLARE_API_TOKEN` must be able to apply D1 migrations:
-- Dashboard → **My Profile → API Tokens** → edit that token → add **Account → D1 → Edit**.
+The GitHub secret `CLOUDFLARE_API_TOKEN` must be able to deploy Workers and apply D1 migrations. You can't read a GitHub secret's value, and Cloudflare lists tokens in two places, so the easiest fix is a new token:
+1. In Cloudflare, check **My Profile → API Tokens** and **Manage Account → Account API Tokens** for the old token. It's often named after the "Edit Cloudflare Workers" template.
+2. **Create Token** → template **Edit Cloudflare Workers** → add **Account → D1 → Edit** → limit it to your account → create.
+3. In GitHub → repo **Settings → Secrets and variables → Actions**, update **`CLOUDFLARE_API_TOKEN`** with the new value.
+4. Once the next CI run passes, delete or roll the old token.
 - If a later deploy fails with a permission error about email, also add the **Email Sending** permission.
+
+> When `wrangler d1 create`, `kv namespace create` or `r2 bucket create` asks whether to add the binding to `wrangler.jsonc`, answer **No**. The developer puts it in the correct environment section.
 
 ---
 
-## B. After the staging config is committed (delivery step 1)
+## B. After the staging config is in place (delivery step 1)
 
-### B1. Secrets
-```bash
-# staging Worker
-npx wrangler secret put ADMIN_SECRET --env staging        # staging admin password
-npx wrangler secret put AUTH_SECRET --env staging         # long random string
-npx wrangler secret put TURNSTILE_SECRET_KEY --env staging
-
-# production Worker
-npx wrangler secret put TURNSTILE_SECRET_KEY
-```
-Use a **different** `AUTH_SECRET` for staging than for production.
-
-### B2. Create the staging Worker once
+### B1. Create the staging Worker once
 ```bash
 npx opennextjs-cloudflare build
 npx wrangler deploy --env staging
 ```
-After this, PR previews upload new versions to the staging Worker.
+This creates the Worker `kayak-adventure-staging`. After it exists, PR previews upload new versions to it. If a PR preview job ran before this and failed, re-run it.
+
+### B2. Staging secrets
+```bash
+npx wrangler secret put ADMIN_SECRET --env staging        # staging admin password
+npx wrangler secret put AUTH_SECRET --env staging         # long random string, different from production
+npx wrangler secret put TURNSTILE_SECRET_KEY --env staging
+```
+
+### B3. Production Turnstile secret (later, before the booking form reaches production)
+```bash
+npx wrangler secret put TURNSTILE_SECRET_KEY
+```
+If it fails with *"the latest version of your Worker isn't currently deployed"*: before step 1, PR previews uploaded versions to the production Worker, so its latest version isn't the deployed one. Run it again after the next production deploy (a merge into `prod`). From step 1 on, previews go to staging, so this doesn't happen again. Not urgent: the production form only needs it from delivery step 3, once that is merged.
 
 ---
 
@@ -106,16 +112,19 @@ Not needed for Phase 1. Start early, because Meta reviews take time.
 
 | Item | Value |
 |---|---|
-| Production URL (`SITE_URL`) | |
-| Domain DNS in Cloudflare (yes/no) | |
-| Email Sending enabled for `kayakadventure.lk` (yes/no) | |
-| Owner alert email (`BOOKING_NOTIFY_TO`, production) | |
-| Staging test email (`BOOKING_NOTIFY_TO`, staging) | |
-| D1 `kayak-adventure-db` database_id | |
-| D1 `kayak-adventure-db-staging` database_id | |
-| KV `kayak_CMS_KV_staging` id | |
-| Turnstile site key (production) | |
-| Turnstile site key (staging) | |
-| CI token has D1 Edit (yes/no) | |
+| Production URL (`SITE_URL`) | *pending* |
+| Domain DNS in Cloudflare (yes/no) | yes (2026-12-05) |
+| Email Sending enabled for `kayakadventure.lk` (yes/no) | yes (2026-12-05) |
+| Owner alert email (`BOOKING_NOTIFY_TO`, production) | *pending* |
+| Staging test email (`BOOKING_NOTIFY_TO`, staging) | *pending* |
+| D1 `kayak-adventure-db` database_id | `dfb890c4-8d91-49ea-a2af-ef2152b63bff` |
+| D1 `kayak-adventure-db-staging` database_id | `7f8f94c6-4ca9-42ce-beda-1dacc39635a2` |
+| KV staging id | `d99f6cfd3c564e4cb336f6327cebccc1` |
+| R2 staging bucket | `kayak-adventure-gallery-staging` |
+| Turnstile site key (production) | `0x4AAAAAAGgAafhYBgAjACzd` |
+| Turnstile site key (staging) | `0x4AAAAAAGgAmYljT9yg2cbK` |
+| CI token has D1 Edit (yes/no) | *pending (see A6)* |
+
+These IDs and site keys aren't secrets; they're in `wrangler.jsonc` anyway. Never put **secret** keys or passwords here.
 
 **Local development** needs no Cloudflare setup. It uses Cloudflare's Turnstile **test keys** in `.dev.vars` (site `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA`, which always pass), a local D1 and local email simulation.

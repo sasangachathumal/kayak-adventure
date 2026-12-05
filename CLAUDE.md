@@ -38,7 +38,7 @@ Admin UI (client, app/admin)  ──fetch──▶  /api/admin/*  ──write─
 <img>/<video> src="/api/media/<r2-key>"  ──▶  app/api/media/[...key]  ──▶ R2 (range-aware)
 ```
 
-- **Bindings**: accessed only through `getEnv()` in [lib/cf.ts](lib/cf.ts). Types in [lib/types.ts](lib/types.ts) (`CloudflareEnv`). Binding names are `kayak_CMS_KV`, `kayak_adventure_gallery` and `LOGIN_RATE_LIMITER` (login rate limit) — not the names used in the old implementation doc.
+- **Bindings**: accessed only through `getEnv()` in [lib/cf.ts](lib/cf.ts). Types in [lib/types.ts](lib/types.ts) (`CloudflareEnv`). Binding names are `kayak_CMS_KV`, `kayak_adventure_gallery`, `LOGIN_RATE_LIMITER` (login rate limit) and `kayak_adventure_db` (D1, bookings) — not the names used in the old implementation doc.
 - **Content store**: [lib/content.ts](lib/content.ts). Each content type is one JSON array/object under a single KV key: `gallery`, `featured_gallery`, `testimonials`, `faqs`, `settings`. Two kinds of reads: rendering reads (`getGallery`, `getFeaturedGallery`, `getTestimonialsForSite`, `getFAQs`, `getSiteSettings`) never throw and fall back to `[]` / `null` / `DEFAULT_FAQS` / `DEFAULT_SETTINGS`; **admin write routes must use the strict `*ForWrite()` reads**, which throw on KV errors so a failed read can't be saved back as an empty list. A stored `null` means "never saved"; a stored `[]` is a deliberate empty list.
 - **Auth**: [lib/auth.ts](lib/auth.ts). Single password → HMAC-signed `ka_session` cookie (8h). Every protected route and `app/admin/page.tsx` must call `isAuthed()` first.
 - **Admin API pattern** (`app/api/admin/<resource>/route.ts`): `POST` create · `PUT` partial update by `id` · `DELETE` by `{ id }` · `PATCH` reorder by `{ orderedIds }`. Each is read-whole-list → mutate → write-whole-list. Responses are `{ ok: true, ... }` or `{ error }` with a status code. The gallery and featured-gallery routes are thin wrappers around `createGalleryHandlers()` in [lib/gallery-handlers.ts](lib/gallery-handlers.ts) (server-only); change shared gallery behaviour there.
@@ -65,12 +65,12 @@ Admin UI (client, app/admin)  ──fetch──▶  /api/admin/*  ──write─
 - Deletes update the KV list first, then remove the R2 file best-effort (`lib/r2.ts`).
 - `/api/media/*` serves any R2 key; `hidden` only filters listings. Types outside the allowlist are served as downloads (`application/octet-stream`), always with `nosniff`.
 - Run anything needing real bindings through `npm run dev` / `npm run preview`, not plain `node`.
-- PR previews (`wrangler versions upload`) currently use the **production** bindings (KV, R2), so admin edits on a preview change live content. A separate staging environment is planned as step 1 of the booking feature ([docs/booking-feature.md](docs/booking-feature.md)).
+- **Two environments** in `wrangler.jsonc`: production at the top level (Worker `kayak-adventure`), and `env.staging` (Worker `kayak-adventure-staging`, with its own KV, R2 and D1). Bindings aren't inherited, so **add every new binding to both**, using the same binding name. Run `npx wrangler types` afterwards. PR previews deploy to staging; production deploys only from `prod`.
 - CI runs Node 22 / npm 10 with `npm ci`; a lock file written by a newer local npm can fail there. After dependency changes, check with `npx -y npm@10 ci --dry-run --ignore-scripts`.
 
 ## Branches & deploy
 
-- `prod` → production deploy (`.github/workflows/deploy.yml`). PRs into `prod` run lint + typecheck + build and publish a preview at `https://<branch-alias>-kayak-adventure.sasanga-dev.workers.dev`.
+- `prod` → production deploy (`.github/workflows/deploy.yml`). PRs into `prod` run lint + typecheck + build and publish a preview on the **staging** Worker at `https://<branch-alias>-kayak-adventure-staging.sasanga-dev.workers.dev` (staging data, not production).
 - `prod` is the default branch on GitHub. `dev` is the integration branch; `trunk` is an old branch that lags `prod`.
 - Open PRs with `prod` as the base from the start. Changing the base afterwards only sends an `edited` event, which the PR workflows ignore; close and reopen the PR (or push a commit) to trigger them.
 - Feature branches: `feature/<name>`. Commit style: Conventional Commits (`feat(scope): ...`, `fix(...)`, `chore(...)`).

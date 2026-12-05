@@ -56,29 +56,32 @@ lib/
 
 ## Cloudflare configuration
 
-Bindings are defined in [`wrangler.jsonc`](wrangler.jsonc):
+Bindings are defined in [`wrangler.jsonc`](wrangler.jsonc), for two environments:
+- **Production** at the top level (Worker `kayak-adventure`).
+- **`env.staging`** (Worker `kayak-adventure-staging`), used by PR previews. It has its own resources but the **same binding names**.
 
 | Binding | Type | Use |
 |---|---|---|
 | `kayak_CMS_KV` | KV namespace | Content (gallery lists, testimonials, FAQs, settings) |
 | `kayak_adventure_gallery` | R2 bucket | Uploaded images, videos, avatars |
+| `kayak_adventure_db` | D1 database | Bookings (see [docs/booking-feature.md](docs/booking-feature.md)) |
 | `LOGIN_RATE_LIMITER` | Rate limiter | Admin login: 5 attempts per IP per minute |
 
-Production secrets are set once per Worker:
+Secrets are set per Worker (add `--env staging` for staging):
 
 ```bash
 npx wrangler secret put ADMIN_SECRET   # admin login password
 npx wrangler secret put AUTH_SECRET    # session signing key (rotating it logs everyone out)
 ```
 
-After changing bindings, run `npx wrangler types` to regenerate `worker-configuration.d.ts`.
+Bindings aren't inherited by environments, so add each new binding to both. Then run `npx wrangler types` to regenerate `worker-configuration.d.ts`.
 
 ## Deployment
 
 | Event | Workflow | Result |
 |---|---|---|
 | PR into `prod` | `pr-checks.yml` | Lint, type check, build |
-| PR into `prod` | `pr-preview.yml` | Preview version with the link posted on the PR |
+| PR into `prod` | `pr-preview.yml` | Preview version on the **staging** Worker (staging data), with the link posted on the PR |
 | Push to `prod` | `deploy.yml` | Production deploy |
 
 CI needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets.

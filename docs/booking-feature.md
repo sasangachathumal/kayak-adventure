@@ -40,17 +40,22 @@ Out of scope: online payment, live availability and time slots, multiple tour pa
 | D14 | **The owner creates all Cloudflare resources**, following the steps in [booking-setup.md](booking-setup.md). | The developer never touches production. |
 | D15 | **Delivery is phased:** docs, then staging, D1, form, admin, emails, manage link, entry points. One commit per step, each tested by the owner. | Small, verifiable steps. |
 
-### Assumed defaults (to be confirmed by the owner)
+### Defaults (confirmed by the owner, 2026-12-05)
 
 | # | Default | Notes |
 |---|---|---|
 | D-A1 | **Reschedule is an action, not a status.** A rescheduled booking stays *Confirmed*, gets a "Rescheduled" badge and a history entry, and the customer is emailed. | It is still a confirmed tour. A separate status would hide that. |
-| D-A2 | **Price** = amount + currency, **USD** by default, **LKR** selectable. | Stored as `price_amount_cents` + `price_currency`. |
+| D-A2 | **Price** = amount + currency. The confirm form defaults to **LKR**; the owner can switch to **USD**, **AUD** or **RUB**. | The customer sees no price on the form, only the owner's quote in emails. Stored as `price_amount_cents` (minor units) + `price_currency`. Changed from "USD default" on 2026-12-05. |
 | D-A3 | **Group size:** 1–40 people in total, at least 1 adult. Above 12, the form shows "we'll arrange extra guides". | The FAQ says the standard group is 1–12. The limit is a constant in `lib/bookings/validation.ts`. |
-| D-A4 | **Date range:** from today to 12 months ahead, in **Asia/Colombo** time. | Sri Lanka is UTC+5:30 with no daylight saving. |
+| D-A4 | **Date range:** from today to **6 months** ahead, in **Asia/Colombo** time. | Sri Lanka is UTC+5:30 with no daylight saving. Changed from 12 months on 2026-12-05. A constant in `lib/bookings/validation.ts`. |
 | D-A5 | **Customer cancellation:** allowed while Pending, or while Confirmed until **24 h** before the confirmed start. After that, the page says "please contact us on WhatsApp". | |
-| D-A6 | Sent **from `bookings@kayakadventure.lk`**, with **Reply-To** set to the Settings email. Owner alerts go to `BOOKING_NOTIFY_TO`, set separately for production and staging. | The sending domain must be onboarded to Email Sending. |
+| D-A6 | Sent **from `bookings@kayakadventure.lk`** (no mailbox needed). **Reply-To** is `hello@kayakadventure.lk`, which Cloudflare Email Routing forwards to the owner's inbox. Owner alerts (`BOOKING_NOTIFY_TO`) go to `hello@kayakadventure.lk` in production and to a test address in staging. | The sending domain is onboarded to Email Sending (done 2026-12-05). Forwarding setup: [booking-setup.md A7](booking-setup.md#a7-forward-hellokayakadventurelk-to-your-inbox-email-routing). |
 | D-A7 | **No email links that act without login.** The owner email links to `/admin?booking=<id>`, which opens that booking after login, plus a "Chat on WhatsApp" link to the customer. | Accepting needs input (time, price) anyway. Login-free action links are dangerous if an email gets forwarded. |
+
+**Privacy note (draft, waiting for owner approval):**
+> We only use your details to arrange your tour and contact you about this booking. We don't share them with anyone. To have them deleted, message us on WhatsApp or email hello@kayakadventure.lk.
+
+**Default confirmation / meeting-point message:** to be written by the owner later in Settings (`bookingDefaultMessage`). It can be edited at any time.
 
 ---
 
@@ -133,7 +138,7 @@ D1 database, binding **`kayak_adventure_db`**. First migration: `migrations/0001
 | `confirmed_time` | TEXT | `HH:MM`, set on confirm or reschedule |
 | `duration_minutes` | INTEGER | Set on confirm |
 | `price_amount_cents` | INTEGER | Set on confirm |
-| `price_currency` | TEXT | `USD` or `LKR` |
+| `price_currency` | TEXT | `CHECK (price_currency IN ('LKR','USD','AUD','RUB'))`; the confirm form defaults to `LKR` |
 | `owner_message` | TEXT | Message to the customer |
 | `rescheduled` | INTEGER NOT NULL DEFAULT 0 | 1 after any reschedule (shown as a badge) |
 | `manage_token_hash` | TEXT UNIQUE NOT NULL | SHA-256 (base64url) of the random manage token. **The raw token is never stored**; it exists only in the customer's link. |
@@ -237,7 +242,7 @@ All responses are `{ ok: true, ... }` or `{ error: string }` with a status code,
 
 ## 8. Emails (Cloudflare Email Sending, binding `EMAIL`)
 
-From `BOOKING_FROM` (`bookings@kayakadventure.lk`). Reply-To is the Settings email. Every email has HTML and plain-text versions, with all values HTML-escaped. Absolute links use `SITE_URL`.
+From `BOOKING_FROM` (`bookings@kayakadventure.lk`). Reply-To is the Settings email (currently `hello@kayakadventure.lk`, forwarded by Email Routing). Every email has HTML and plain-text versions, with all values HTML-escaped. Absolute links use `SITE_URL`.
 
 | Trigger | To | Contents |
 |---|---|---|
@@ -356,10 +361,11 @@ Planned design:
 
 | # | Question | Needed by |
 |---|---|---|
-| Q1 | What is the **production URL** (custom domain or `workers.dev`)? It becomes `SITE_URL`, used in email links. | Step 1 |
-| Q2 | Is **`kayakadventure.lk` DNS in Cloudflare**? Email Sending requires it. | Step 5 |
-| Q3 | Confirm or change the **assumed defaults** D-A1 to D-A7. | Step 2 |
-| Q4 | Wording for the **privacy note** and the **default meeting-point message**. | Steps 3 and 7 |
+| Q1 | ~~Production URL~~ **Answered 2026-12-05:** `SITE_URL` = `https://kayakadventure.lk` in production; staging uses `https://kayak-adventure-staging.sasanga-dev.workers.dev`. | Step 1 |
+| Q2 | ~~Domain DNS in Cloudflare?~~ **Answered 2026-12-05:** yes, and Email Sending is enabled. | Step 5 |
+| Q3 | ~~Confirm the defaults~~ **Answered 2026-12-05** (see §2; D-A2 and D-A4 changed). | Step 2 |
+| Q4 | **Privacy note** wording: draft in §2, waiting for owner approval. The default meeting-point message will be written by the owner in Settings. | Step 3 |
+| Q5 | **Staging test address** for `BOOKING_NOTIFY_TO` (staging). | Step 5 |
 
 ---
 
@@ -369,3 +375,4 @@ Planned design:
 |---|---|
 | 2026-12-03 | Initial design (Phase 1 + Phase 2 outline). |
 | 2026-12-05 | Step 1: staging environment added. The D1 binding is named `kayak_adventure_db` (matching the existing naming style) instead of `DB`. Resource IDs recorded in §3. Staging uses the same binding names as production. |
+| 2026-12-05 | Owner confirmed the defaults. D-A2 is now LKR by default, with USD/AUD/RUB selectable on confirm. D-A4 is now 6 months ahead. Reply-To and owner alerts use `hello@kayakadventure.lk`, forwarded via Email Routing. `SITE_URL` = `https://kayakadventure.lk`. Privacy note drafted. |

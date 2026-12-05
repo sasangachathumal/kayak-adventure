@@ -52,6 +52,16 @@ The GitHub secret `CLOUDFLARE_API_TOKEN` must be able to deploy Workers and appl
 4. Once the next CI run passes, delete or roll the old token.
 - If a later deploy fails with a permission error about email, also add the **Email Sending** permission.
 
+### A7. Forward `hello@kayakadventure.lk` to your inbox (Email Routing)
+Booking emails use `hello@kayakadventure.lk` as **Reply-To**, and owner alerts go there too, so it must reach an inbox you read. Cloudflare Email Routing forwards it for free.
+1. Cloudflare dashboard → select **kayakadventure.lk** → **Email** → **Email Routing** → **Get started / Enable**.
+   - It adds MX and TXT records. ⚠️ If the domain already receives mail through another provider (existing MX records), stop and check first. Enabling Email Routing replaces those MX records.
+   - A domain should have **one** SPF (`v=spf1 …`) TXT record. If you see two (one from Email Sending, one from Email Routing), merge them into one record that includes both.
+2. **Routing rules → Create address**: custom address `hello`, action **Send to an email**, destination = your personal inbox (e.g. Gmail) → **Save**.
+3. Cloudflare emails the destination a **verification link**. Open it and click verify.
+4. Test: from another email account, send a message to `hello@kayakadventure.lk`. It should arrive in your inbox.
+5. Optional: add `bookings@` the same way, if you'd also like to see bounces or replies sent to the sender address.
+
 > When `wrangler d1 create`, `kv namespace create` or `r2 bucket create` asks whether to add the binding to `wrangler.jsonc`, answer **No**. The developer puts it in the correct environment section.
 
 ---
@@ -82,16 +92,16 @@ If it fails with *"the latest version of your Worker isn't currently deployed"*:
 
 ## C. Decisions and wording to confirm
 
-See [booking-feature.md §2](booking-feature.md#assumed-defaults-to-be-confirmed-by-the-owner) for the details.
-- [ ] D-A1: Reschedule is an action and the booking stays Confirmed.
-- [ ] D-A2: price in USD by default, with LKR selectable.
-- [ ] D-A3: group size 1–40 people, with a guide note above 12.
-- [ ] D-A4: bookings from today to 12 months ahead (Sri Lanka time).
-- [ ] D-A5: customer can cancel until 24 h before the tour.
-- [ ] D-A6: sender `bookings@kayakadventure.lk`, with Reply-To set to the Settings email. Owner alert address: ________
-- [ ] D-A7: no login-free action links in emails.
-- [ ] Privacy note wording (under the form).
-- [ ] Default meeting-point / confirmation message (editable later in Settings).
+See [booking-feature.md §2](booking-feature.md#defaults-confirmed-by-the-owner-2026-12-05) for the details. Confirmed 2026-12-05:
+- [x] D-A1: Reschedule is an action and the booking stays Confirmed.
+- [x] D-A2: price in **LKR by default**; the owner can switch to USD, AUD or RUB when confirming.
+- [x] D-A3: group size 1–40 people, with a guide note above 12.
+- [x] D-A4: bookings from today to **6 months** ahead (Sri Lanka time).
+- [x] D-A5: customer can cancel until 24 h before the tour.
+- [x] D-A6: sender `bookings@kayakadventure.lk`; Reply-To and owner alerts go to `hello@kayakadventure.lk` (forwarding: [A7](#a7-forward-hellokayakadventurelk-to-your-inbox-email-routing)).
+- [x] D-A7: no login-free action links in emails.
+- [ ] Privacy note wording: approve or edit the draft in [booking-feature.md §2](booking-feature.md#defaults-confirmed-by-the-owner-2026-12-05).
+- [x] Default meeting-point / confirmation message: the owner writes it later in Settings.
 
 ---
 
@@ -112,11 +122,14 @@ Not needed for Phase 1. Start early, because Meta reviews take time.
 
 | Item | Value |
 |---|---|
-| Production URL (`SITE_URL`) | *pending* |
+| Production URL (`SITE_URL`) | `https://kayakadventure.lk` |
 | Domain DNS in Cloudflare (yes/no) | yes (2026-12-05) |
 | Email Sending enabled for `kayakadventure.lk` (yes/no) | yes (2026-12-05) |
-| Owner alert email (`BOOKING_NOTIFY_TO`, production) | *pending* |
-| Staging test email (`BOOKING_NOTIFY_TO`, staging) | *pending* |
+| Owner alert email (`BOOKING_NOTIFY_TO`, production) | `hello@kayakadventure.lk` (forwarded, see A7) |
+| Staging test email (`BOOKING_NOTIFY_TO`, staging) | *pending (any address you read, used for test bookings)* |
+| `hello@` forwarding set up (A7) | *pending* |
+| Staging Worker + secrets (B1, B2) | done (2026-12-05) |
+| Production `TURNSTILE_SECRET_KEY` (B3) | *later, after the next production deploy* |
 | D1 `kayak-adventure-db` database_id | `dfb890c4-8d91-49ea-a2af-ef2152b63bff` |
 | D1 `kayak-adventure-db-staging` database_id | `7f8f94c6-4ca9-42ce-beda-1dacc39635a2` |
 | KV staging id | `d99f6cfd3c564e4cb336f6327cebccc1` |

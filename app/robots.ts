@@ -4,8 +4,9 @@ import { SITE_URL } from "@/lib/seo";
 /**
  * Auto-generated robots.txt served at /robots.txt
  *
- * Allows all crawlers on the whole site and points them to the sitemap.
- * Add disallow rules for private/admin routes as needed.
+ * Allows crawlers on the public site and points them to the sitemap.
+ * The admin panel and its API are blocked. /api/media/ stays crawlable so
+ * gallery images can appear in image search.
  */
 export default function robots(): MetadataRoute.Robots {
   return {
@@ -13,8 +14,7 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "*",
         allow: "/",
-        // Add private paths to disallow once they exist, e.g.:
-        // disallow: ["/admin/", "/api/"],
+        disallow: ["/admin", "/api/admin/"],
       },
     ],
     sitemap: `${SITE_URL}/sitemap.xml`,

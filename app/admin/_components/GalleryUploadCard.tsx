@@ -13,10 +13,10 @@ import {
   Layers,
   FileImage,
   Video,
-  Trash2,
 } from 'lucide-react';
 import { watermarkImage } from '@/lib/watermark';
 import type { GalleryItem } from '@/lib/types';
+import { GALLERY_VIDEO_TYPES } from '@/lib/media-types';
 
 interface GalleryUploadCardProps {
   onUpload: (item: GalleryItem) => void;
@@ -284,7 +284,7 @@ export default function GalleryUploadCard({
                 <FileImage className="w-3 h-3 text-emerald-600" /> WebP, JPG, PNG, AVIF
               </span>
               <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-medium text-zinc-500 bg-zinc-100 px-2.5 py-1 rounded-full">
-                <Video className="w-3 h-3 text-brand" /> MP4, WebM
+                <Video className="w-3 h-3 text-brand" /> MP4, WebM, MOV
               </span>
             </div>
           </div>
@@ -509,7 +509,7 @@ export default function GalleryUploadCard({
         ref={fileInputRef}
         type="file"
         multiple
-        accept="image/*,video/mp4,video/webm"
+        accept={['image/*', ...GALLERY_VIDEO_TYPES].join(',')}
         disabled={isProcessing}
         onChange={handleFileChange}
         className="hidden"

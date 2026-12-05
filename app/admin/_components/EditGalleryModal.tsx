@@ -192,6 +192,11 @@ function EditGalleryForm({
               </div>
             </button>
           </div>
+          {hidden && (
+            <p className="mt-2 text-[11px] leading-snug text-zinc-500">
+              Hiding removes it from the website. Anyone who already has the file link can still open it. Delete it to remove the file completely.
+            </p>
+          )}
         </div>
 
         {/* Action Buttons */}

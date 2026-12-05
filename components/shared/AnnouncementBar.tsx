@@ -4,6 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import type { AnnouncementBar as AnnouncementBarType } from '@/lib/types';
+import { isSafeLinkUrl } from '@/lib/safe-url';
 
 interface AnnouncementBarProps {
   announcement?: AnnouncementBarType;
@@ -20,7 +21,7 @@ export default function AnnouncementBar({ announcement }: AnnouncementBarProps) 
         <span className="font-sans font-normal sm:font-medium text-xs sm:text-sm leading-tight sm:leading-normal">
           {announcement.text}
         </span>
-        {announcement.linkText && announcement.linkUrl && (
+        {announcement.linkText && isSafeLinkUrl(announcement.linkUrl) && (
           <Link
             href={announcement.linkUrl}
             className="inline-flex items-center gap-0.5 font-semibold underline underline-offset-2 hover:text-white/80 transition-colors ml-1 text-xs sm:text-sm whitespace-nowrap shrink-0"

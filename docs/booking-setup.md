@@ -100,7 +100,7 @@ See [booking-feature.md §2](booking-feature.md#defaults-confirmed-by-the-owner-
 - [x] D-A5: customer can cancel until 24 h before the tour.
 - [x] D-A6: sender `bookings@kayakadventure.lk`; Reply-To and owner alerts go to `hello@kayakadventure.lk` (forwarding: [A7](#a7-forward-hellokayakadventurelk-to-your-inbox-email-routing)).
 - [x] D-A7: no login-free action links in emails.
-- [ ] Privacy note wording: approve or edit the draft in [booking-feature.md §2](booking-feature.md#defaults-confirmed-by-the-owner-2026-12-05).
+- [x] Privacy note wording: approved as drafted, 2026-12-06 ([booking-feature.md §2](booking-feature.md#defaults-confirmed-by-the-owner-2026-12-05)).
 - [x] Default meeting-point / confirmation message: the owner writes it later in Settings.
 
 ---
@@ -126,8 +126,8 @@ Not needed for Phase 1. Start early, because Meta reviews take time.
 | Domain DNS in Cloudflare (yes/no) | yes (2026-12-05) |
 | Email Sending enabled for `kayakadventure.lk` (yes/no) | yes (2026-12-05) |
 | Owner alert email (`BOOKING_NOTIFY_TO`, production) | `hello@kayakadventure.lk` (forwarded, see A7) |
-| Staging test email (`BOOKING_NOTIFY_TO`, staging) | *pending (any address you read, used for test bookings)* |
-| `hello@` forwarding set up (A7) | *pending* |
+| Staging test email (`BOOKING_NOTIFY_TO`, staging) | provided 2026-12-06 (owner's personal address, kept out of this file) |
+| `hello@` forwarding set up (A7) | done, tested (2026-12-06) |
 | Staging Worker + secrets (B1, B2) | done (2026-12-05) |
 | Production `TURNSTILE_SECRET_KEY` (B3) | *later, after the next production deploy* |
 | D1 `kayak-adventure-db` database_id | `dfb890c4-8d91-49ea-a2af-ef2152b63bff` |
@@ -136,7 +136,7 @@ Not needed for Phase 1. Start early, because Meta reviews take time.
 | R2 staging bucket | `kayak-adventure-gallery-staging` |
 | Turnstile site key (production) | `0x4AAAAAAGgAafhYBgAjACzd` |
 | Turnstile site key (staging) | `0x4AAAAAAGgAmYljT9yg2cbK` |
-| CI token has D1 Edit (yes/no) | *pending (see A6)* |
+| CI token has D1 Edit (yes/no) | yes (2026-12-05) |
 
 These IDs and site keys aren't secrets; they're in `wrangler.jsonc` anyway. Never put **secret** keys or passwords here.
 

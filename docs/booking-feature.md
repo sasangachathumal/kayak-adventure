@@ -52,7 +52,7 @@ Out of scope: online payment, live availability and time slots, multiple tour pa
 | D-A6 | Sent **from `bookings@kayakadventure.lk`** (no mailbox needed). **Reply-To** is `hello@kayakadventure.lk`, which Cloudflare Email Routing forwards to the owner's inbox. Owner alerts (`BOOKING_NOTIFY_TO`) go to `hello@kayakadventure.lk` in production and to a test address in staging. | The sending domain is onboarded to Email Sending (done 2026-12-05). Forwarding setup: [booking-setup.md A7](booking-setup.md#a7-forward-hellokayakadventurelk-to-your-inbox-email-routing). |
 | D-A7 | **No email links that act without login.** The owner email links to `/admin?booking=<id>`, which opens that booking after login, plus a "Chat on WhatsApp" link to the customer. | Accepting needs input (time, price) anyway. Login-free action links are dangerous if an email gets forwarded. |
 
-**Privacy note (draft, waiting for owner approval):**
+**Privacy note (approved by the owner, 2026-12-06):**
 > We only use your details to arrange your tour and contact you about this booking. We don't share them with anyone. To have them deleted, message us on WhatsApp or email hello@kayakadventure.lk.
 
 **Default confirmation / meeting-point message:** to be written by the owner later in Settings (`bookingDefaultMessage`). It can be edited at any time.
@@ -364,8 +364,8 @@ Planned design:
 | Q1 | ~~Production URL~~ **Answered 2026-12-05:** `SITE_URL` = `https://kayakadventure.lk` in production; staging uses `https://kayak-adventure-staging.sasanga-dev.workers.dev`. | Step 1 |
 | Q2 | ~~Domain DNS in Cloudflare?~~ **Answered 2026-12-05:** yes, and Email Sending is enabled. | Step 5 |
 | Q3 | ~~Confirm the defaults~~ **Answered 2026-12-05** (see §2; D-A2 and D-A4 changed). | Step 2 |
-| Q4 | **Privacy note** wording: draft in §2, waiting for owner approval. The default meeting-point message will be written by the owner in Settings. | Step 3 |
-| Q5 | **Staging test address** for `BOOKING_NOTIFY_TO` (staging). | Step 5 |
+| Q4 | ~~Privacy note wording~~ **Answered 2026-12-06:** approved as drafted (§2). The default meeting-point message will be written by the owner in Settings. | Step 3 |
+| Q5 | ~~Staging test address~~ **Answered 2026-12-06:** the owner's personal address (not written here, to keep it out of the repo). Step 5 decides whether it goes in `wrangler.jsonc` vars or a staging secret. | Step 5 |
 
 ---
 
@@ -376,3 +376,4 @@ Planned design:
 | 2026-12-03 | Initial design (Phase 1 + Phase 2 outline). |
 | 2026-12-05 | Step 1: staging environment added. The D1 binding is named `kayak_adventure_db` (matching the existing naming style) instead of `DB`. Resource IDs recorded in §3. Staging uses the same binding names as production. |
 | 2026-12-05 | Owner confirmed the defaults. D-A2 is now LKR by default, with USD/AUD/RUB selectable on confirm. D-A4 is now 6 months ahead. Reply-To and owner alerts use `hello@kayakadventure.lk`, forwarded via Email Routing. `SITE_URL` = `https://kayakadventure.lk`. Privacy note drafted. |
+| 2026-12-06 | Privacy note approved. `hello@` forwarding (A7) is working. Staging test address provided (Q5). CI token has D1 Edit. All open questions answered. |

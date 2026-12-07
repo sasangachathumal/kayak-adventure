@@ -36,8 +36,22 @@
 				"limit": 5,
 				"period": 60
 			}
+		},
+		{
+			// Booking requests: 3 per IP per minute (app/api/bookings/route.ts)
+			"name": "BOOKING_RATE_LIMITER",
+			"namespace_id": "1002",
+			"simple": {
+				"limit": 3,
+				"period": 60
+			}
 		}
 	],
+	// Plain (non-secret) values. Secret TURNSTILE_SECRET_KEY is set with `wrangler secret put`.
+	// .dev.vars overrides these locally (Turnstile test keys, see .dev.vars.example).
+	"vars": {
+		"TURNSTILE_SITE_KEY": "0x4AAAAAAGgAafhYBgAjACzd"
+	},
 	"d1_databases": [
 		{
 			// Bookings (docs/booking-feature.md). Used from delivery step 2.
@@ -77,8 +91,19 @@
 						"limit": 5,
 						"period": 60
 					}
+				},
+				{
+					"name": "BOOKING_RATE_LIMITER",
+					"namespace_id": "2002",
+					"simple": {
+						"limit": 3,
+						"period": 60
+					}
 				}
 			],
+			"vars": {
+				"TURNSTILE_SITE_KEY": "0x4AAAAAAGgAmYljT9yg2cbK"
+			},
 			"d1_databases": [
 				{
 					"binding": "kayak_adventure_db",

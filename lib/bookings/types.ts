@@ -8,6 +8,14 @@ export const TERMINAL_STATUSES: readonly BookingStatus[] = ['declined', 'cancell
 export const TIME_WINDOWS = ['sunrise', 'morning', 'afternoon', 'sunset', 'flexible'] as const;
 export type TimeWindow = (typeof TIME_WINDOWS)[number];
 
+export const TIME_WINDOW_LABELS: Record<TimeWindow, string> = {
+  sunrise: 'Sunrise',
+  morning: 'Morning',
+  afternoon: 'Afternoon',
+  sunset: 'Sunset',
+  flexible: 'Flexible',
+};
+
 export const CURRENCIES = ['LKR', 'USD', 'AUD', 'RUB'] as const;
 export type Currency = (typeof CURRENCIES)[number];
 export const DEFAULT_CURRENCY: Currency = 'LKR';

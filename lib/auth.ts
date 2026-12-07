@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers';
 import { getEnv } from './cf';
+import { b64url, unb64url } from './encoding';
 
 const COOKIE = 'ka_session';
 const TTL_MS = 1000 * 60 * 60 * 8; // 8 hours
@@ -13,22 +14,6 @@ async function hmacKey(secret: string) {
     false,
     ['sign', 'verify'],
   );
-}
-
-function b64url(buf: ArrayBuffer | Uint8Array) {
-  const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
-  let s = '';
-  for (const x of b) s += String.fromCharCode(x);
-  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-function unb64url(str: string) {
-  str = str.replace(/-/g, '+').replace(/_/g, '/');
-  const pad = str.length % 4 ? '='.repeat(4 - (str.length % 4)) : '';
-  const bin = atob(str + pad);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
 }
 
 // constant-time equality via HMAC verify

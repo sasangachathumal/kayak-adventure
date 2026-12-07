@@ -192,6 +192,7 @@ export function getContactLinks(settings?: Partial<SiteSettings>) {
 
   return {
     whatsappNumber,
+    waDigits,   // for wa.me links with a custom prefilled message
     phoneNumber,
     email,
     operatingHours,

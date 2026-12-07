@@ -1,0 +1,64 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getEnv } from '@/lib/cf';
+import { clientIp, isRateLimited } from '@/lib/rate-limit';
+import { verifyTurnstile } from '@/lib/turnstile';
+import { validateBookingRequest } from '@/lib/bookings/validation';
+import { generateManageToken, hashManageToken } from '@/lib/bookings/tokens';
+import { createBooking } from '@/lib/bookings/repo';
+
+// POST /api/bookings: a customer's booking request from /book (docs/booking-feature.md §6).
+// Order: rate limit → Turnstile → validation → insert. Emails come in delivery step 5.
+
+const SAVE_FAILED =
+  "We couldn't send your request just now. Please try again, or message us on WhatsApp.";
+
+export async function POST(req: NextRequest) {
+  let env;
+  try {
+    env = await getEnv();
+  } catch (err) {
+    console.error('Booking request: bindings unavailable', err);
+    return NextResponse.json({ error: SAVE_FAILED }, { status: 500 });
+  }
+
+  const ip = clientIp(req);
+
+  // 1. Per-IP: 3 requests / 60 s (wrangler.jsonc). Fails open; Turnstile still applies.
+  if (await isRateLimited(env.BOOKING_RATE_LIMITER, `booking:${ip}`)) {
+    return NextResponse.json(
+      { error: 'Too many requests. Please wait a minute and try again.' },
+      { status: 429, headers: { 'Retry-After': '60' } },
+    );
+  }
+
+  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!body || typeof body !== 'object') {
+    return NextResponse.json({ error: 'Invalid request.' }, { status: 400 });
+  }
+
+  // 2. Turnstile, verified with Cloudflare (single-use token).
+  if (!(await verifyTurnstile(env.TURNSTILE_SECRET_KEY, body.turnstileToken, ip))) {
+    return NextResponse.json(
+      { error: 'The security check failed or expired. Please try again.', fields: { turnstile: true } },
+      { status: 400 },
+    );
+  }
+
+  // 3. Same validation as the form.
+  const result = validateBookingRequest(body);
+  if (!result.ok) {
+    const first = Object.values(result.errors)[0] ?? 'Please check the form.';
+    return NextResponse.json({ error: first, fields: result.errors }, { status: 400 });
+  }
+
+  // 4. Save. The manage token is generated now so every booking has one; it is only ever
+  //    sent to the customer by email (step 5/6), never returned here.
+  try {
+    const token = generateManageToken();
+    const booking = await createBooking(result.value, await hashManageToken(token));
+    return NextResponse.json({ ok: true, ref: booking.ref });
+  } catch (err) {
+    console.error('Booking request: saving failed', err);
+    return NextResponse.json({ error: SAVE_FAILED }, { status: 500 });
+  }
+}

@@ -68,12 +68,15 @@ Bindings are defined in [`wrangler.jsonc`](wrangler.jsonc), for two environments
 | `kayak_adventure_gallery` | R2 bucket | Uploaded images, videos, avatars |
 | `kayak_adventure_db` | D1 database | Bookings (see [docs/booking-feature.md](docs/booking-feature.md)) |
 | `LOGIN_RATE_LIMITER` | Rate limiter | Admin login: 5 attempts per IP per minute |
+| `BOOKING_RATE_LIMITER` | Rate limiter | Booking requests: 3 per IP per minute |
+| `TURNSTILE_SITE_KEY` | Var | Public Turnstile key for the `/book` form (different per environment) |
 
 Secrets are set per Worker (add `--env staging` for staging):
 
 ```bash
-npx wrangler secret put ADMIN_SECRET   # admin login password
-npx wrangler secret put AUTH_SECRET    # session signing key (rotating it logs everyone out)
+npx wrangler secret put ADMIN_SECRET          # admin login password
+npx wrangler secret put AUTH_SECRET           # session signing key (rotating it logs everyone out)
+npx wrangler secret put TURNSTILE_SECRET_KEY  # Turnstile secret for the booking form
 ```
 
 Bindings aren't inherited by environments, so add each new binding to both. Then run `npx wrangler types` to regenerate `worker-configuration.d.ts`.

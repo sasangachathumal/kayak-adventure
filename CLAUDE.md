@@ -27,7 +27,7 @@ npm run check-config-local   # KV/R2 round-trip against local bindings
 npx wrangler d1 migrations apply kayak_adventure_db --local   # apply migrations/*.sql to the local D1 used by npm run dev
 ```
 
-Local secrets live in `.dev.vars` (copy `.dev.vars.example`): `ADMIN_SECRET` (login password), `AUTH_SECRET` (cookie signing key).
+Local secrets live in `.dev.vars` (copy `.dev.vars.example`): `ADMIN_SECRET` (login password), `AUTH_SECRET` (cookie signing key), and the Turnstile **test** keys (`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`) for the `/book` form.
 There is no test suite.
 
 ## Architecture
@@ -39,7 +39,7 @@ Admin UI (client, app/admin)  ──fetch──▶  /api/admin/*  ──write─
 <img>/<video> src="/api/media/<r2-key>"  ──▶  app/api/media/[...key]  ──▶ R2 (range-aware)
 ```
 
-- **Bindings**: accessed only through `getEnv()` in [lib/cf.ts](lib/cf.ts). Types in [lib/types.ts](lib/types.ts) (`CloudflareEnv`). Binding names are `kayak_CMS_KV`, `kayak_adventure_gallery`, `LOGIN_RATE_LIMITER` (login rate limit) and `kayak_adventure_db` (D1, bookings) — not the names used in the old implementation doc.
+- **Bindings**: accessed only through `getEnv()` in [lib/cf.ts](lib/cf.ts). Types in [lib/types.ts](lib/types.ts) (`CloudflareEnv`). Binding names are `kayak_CMS_KV`, `kayak_adventure_gallery`, `LOGIN_RATE_LIMITER` (login rate limit), `BOOKING_RATE_LIMITER` (booking requests) and `kayak_adventure_db` (D1, bookings); var `TURNSTILE_SITE_KEY`, secret `TURNSTILE_SECRET_KEY`. Shared per-IP limiting lives in `lib/rate-limit.ts` — not the names used in the old implementation doc.
 - **Content store**: [lib/content.ts](lib/content.ts). Each content type is one JSON array/object under a single KV key: `gallery`, `featured_gallery`, `testimonials`, `faqs`, `settings`. Two kinds of reads: rendering reads (`getGallery`, `getFeaturedGallery`, `getTestimonialsForSite`, `getFAQs`, `getSiteSettings`) never throw and fall back to `[]` / `null` / `DEFAULT_FAQS` / `DEFAULT_SETTINGS`; **admin write routes must use the strict `*ForWrite()` reads**, which throw on KV errors so a failed read can't be saved back as an empty list. A stored `null` means "never saved"; a stored `[]` is a deliberate empty list.
 - **Auth**: [lib/auth.ts](lib/auth.ts). Single password → HMAC-signed `ka_session` cookie (8h). Every protected route and `app/admin/page.tsx` must call `isAuthed()` first.
 - **Admin API pattern** (`app/api/admin/<resource>/route.ts`): `POST` create · `PUT` partial update by `id` · `DELETE` by `{ id }` · `PATCH` reorder by `{ orderedIds }`. Each is read-whole-list → mutate → write-whole-list. Responses are `{ ok: true, ... }` or `{ error }` with a status code. The gallery and featured-gallery routes are thin wrappers around `createGalleryHandlers()` in [lib/gallery-handlers.ts](lib/gallery-handlers.ts) (server-only); change shared gallery behaviour there.

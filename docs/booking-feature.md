@@ -2,7 +2,7 @@
 
 The source of truth for the booking feature. Read this before working on bookings, and **update it whenever the implementation differs from it**; use the change log at the bottom.
 
-- **Status:** designed on 2026-12-03. Steps 1–2 built (staging, D1 groundwork); nothing customer-facing yet.
+- **Status:** designed on 2026-12-03. Steps 1–3 built (staging, D1 groundwork, `/book` form). `/book` isn't linked from the site until step 7, and no emails are sent until step 5.
 - **Owner setup steps:** [booking-setup.md](booking-setup.md).
 
 ---
@@ -131,9 +131,9 @@ D1 database, binding **`kayak_adventure_db`**. First migration: `migrations/0001
 | `children` | INTEGER NOT NULL DEFAULT 0 | ≥ 0 |
 | `name` | TEXT NOT NULL | |
 | `email` | TEXT NOT NULL | |
-| `whatsapp` | TEXT | At least one of `whatsapp` / `phone` is required (checked in validation) |
-| `phone` | TEXT | |
-| `country` | TEXT NOT NULL | From the static list in `lib/countries.ts` |
+| `whatsapp` | TEXT | At least one of `whatsapp` / `phone` is required (checked in validation). Stored in E.164 form (`+447700900123`); the form requires the country code. |
+| `phone` | TEXT | Same format as `whatsapp` |
+| `country` | TEXT NOT NULL | ISO 3166-1 alpha-2 code from the static list in `lib/countries.ts` (`countryName()` shows it) |
 | `notes` | TEXT | ≤ 1000 characters |
 | `confirmed_time` | TEXT | `HH:MM`, set on confirm or reschedule |
 | `duration_minutes` | INTEGER | Set on confirm |
@@ -191,6 +191,8 @@ All responses are `{ ok: true, ... }` or `{ error: string }` with a status code,
   }
   ```
 - **Response:** `{ ok: true, ref }`. The manage link is only emailed; it isn't returned, so an intercepted response doesn't reveal it.
+- **Errors:** `429` (rate limit, `Retry-After: 60`); `400` `{ error, fields: { turnstile: true } }` (security check failed); `400` `{ error, fields }` with a message per field (validation, same messages as the form); `500` (save failed).
+- **Rate limit:** 3 requests per IP per 60 s (`BOOKING_RATE_LIMITER`, namespaces `1002` production / `2002` staging). Fails open, like the login limiter; Turnstile still applies.
 
 **`GET /api/bookings/manage?token=…`** returns `{ ok, booking }`: a safe subset of the booking (ref, status, date, window, people, confirmed details, `canCancel`).
 
@@ -319,7 +321,7 @@ One commit per step. Each step runs typecheck and lint, plus `npx -y npm@10 ci -
 | 0 | **This documentation** | Review the docs; confirm or change the defaults (§2) |
 | 1 (built 2026-12-05) | Staging environment: `env.staging` (KV, R2, D1, rate limit) and the `pr-preview.yml` change. The D1 binding is declared in both environments; no code uses it yet. | The preview runs on the staging Worker; admin edits don't touch production |
 | 2 (built 2026-12-07) | D1 groundwork: binding, migration, `types.ts`, `repo.ts`, `transitions.ts`, CI migration steps | Migrations applied on staging; the site still works |
-| 3 | `/book` form, API, Turnstile, rate limit, success screen with WhatsApp handoff (no emails yet) | Submit valid and invalid requests; rate limit; the row appears in staging D1 |
+| 3 (built 2026-12-08) | `/book` form, API, Turnstile, rate limit, success screen with WhatsApp handoff (no emails yet) | Submit valid and invalid requests; rate limit; the row appears in staging D1 |
 | 4 | Admin Bookings tab: list, detail, all actions, delete | Every action, including `409` on a stale status |
 | 5 | Emails: customer and owner templates, resend | Real emails to a test address on staging |
 | 6 | Customer manage link: page and cancel; the link is added to the emails | Cancel before and after the 24 h cutoff |
@@ -376,5 +378,6 @@ Planned design:
 | 2026-12-03 | Initial design (Phase 1 + Phase 2 outline). |
 | 2026-12-05 | Step 1: staging environment added. The D1 binding is named `kayak_adventure_db` (matching the existing naming style) instead of `DB`. Resource IDs recorded in §3. Staging uses the same binding names as production. |
 | 2026-12-05 | Owner confirmed the defaults. D-A2 is now LKR by default, with USD/AUD/RUB selectable on confirm. D-A4 is now 6 months ahead. Reply-To and owner alerts use `hello@kayakadventure.lk`, forwarded via Email Routing. `SITE_URL` = `https://kayakadventure.lk`. Privacy note drafted. |
+| 2026-12-08 | Step 3: `/book` page (`app/book/page.tsx`, `components/book/{BookPageHero,BookingForm}.tsx`), `POST /api/bookings`, `lib/bookings/{validation,tokens}.ts`, `lib/{turnstile,rate-limit,encoding,countries}.ts`. `BOOKING_RATE_LIMITER` (3 per IP per minute, owner's choice) and the `TURNSTILE_SITE_KEY` var added to both environments; `.dev.vars.example` has the Turnstile test keys. Owner's choices: phone/WhatsApp must include the country code (stored as E.164); time windows show names only. Decided in implementation: country is stored as the ISO code; a manage token is generated and hashed for every booking now, but only reaches the customer once emails exist (steps 5–6); `getContactLinks()` now also returns `waDigits` for the prefilled WhatsApp handoff. The login route uses the shared `lib/rate-limit.ts`, and `lib/auth.ts` uses `lib/encoding.ts`. |
 | 2026-12-07 | Step 2: `migrations/0001_bookings.sql`, `lib/bookings/{types,transitions,repo}.ts`, `kayak_adventure_db` in `CloudflareEnv`, and migration steps in `pr-preview.yml` (staging) and `deploy.yml` (production), both before the upload/deploy. Differences from the design: event `type`/`actor` are validated in code rather than with `CHECK` (§5); the guarded update's event insert uses `INSERT … SELECT … WHERE changes() = 1` in the same batch (verified locally: a stale update writes no event; deleting a booking cascades to its events); the paged list query (`GET /api/admin/bookings`) is left for step 4, where its filters are built; manage-token hashing (`tokens.ts`) comes with step 3, and `createBooking()` takes the hash as an argument. |
 | 2026-12-06 | Privacy note approved. `hello@` forwarding (A7) is working. Staging test address provided (Q5). CI token has D1 Edit. All open questions answered. |

@@ -3,8 +3,11 @@ export interface CloudflareEnv {
   kayak_adventure_gallery: R2Bucket;
   LOGIN_RATE_LIMITER: RateLimit;
   kayak_adventure_db: D1Database; // bookings (lib/bookings/repo.ts)
+  BOOKING_RATE_LIMITER: RateLimit;
   ADMIN_SECRET: string;
   AUTH_SECRET: string;
+  TURNSTILE_SITE_KEY: string;     // var (wrangler.jsonc), test key in .dev.vars
+  TURNSTILE_SECRET_KEY?: string;  // secret; booking requests are rejected while it's missing
 }
 
 export type GalleryItem = {

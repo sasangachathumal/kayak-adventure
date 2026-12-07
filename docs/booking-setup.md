@@ -86,7 +86,15 @@ npx wrangler secret put TURNSTILE_SECRET_KEY --env staging
 ```bash
 npx wrangler secret put TURNSTILE_SECRET_KEY
 ```
-If it fails with *"the latest version of your Worker isn't currently deployed"*: before step 1, PR previews uploaded versions to the production Worker, so its latest version isn't the deployed one. Run it again after the next production deploy (a merge into `prod`). From step 1 on, previews go to staging, so this doesn't happen again. Not urgent: the production form only needs it from delivery step 3, once that is merged.
+If it fails with *"the latest version of your Worker isn't currently deployed"*: before step 1, PR previews uploaded versions to the production Worker, so its latest version isn't the deployed one. Run it again after the next production deploy (a merge into `prod`). From step 1 on, previews go to staging, so this doesn't happen again. **Needed before PR #11 (or any branch with step 3) is merged into `prod`:** without it, the production booking form rejects every request ("The security check failed"). Order: merge → production deploy → `secret put` right away (the form is not linked from the site until step 7, so the gap is harmless).
+
+### B4. Local development (`.dev.vars`)
+Add the Turnstile **test** keys to your local `.dev.vars` (see `.dev.vars.example`). They always pass and work on `localhost`; the real site keys don't:
+```
+TURNSTILE_SITE_KEY=1x00000000000000000000AA
+TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+```
+Then apply the migrations to your local database once: `npx wrangler d1 migrations apply kayak_adventure_db --local`.
 
 ---
 

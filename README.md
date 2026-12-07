@@ -52,6 +52,8 @@ lib/
   seo.ts             metadata and JSON-LD helpers
   watermark.ts       client-side image watermarking
   types.ts           shared types
+  bookings/          booking types, status machine, D1 repo
+migrations/          D1 schema migrations
 ```
 
 ## Cloudflare configuration
@@ -76,13 +78,22 @@ npx wrangler secret put AUTH_SECRET    # session signing key (rotating it logs e
 
 Bindings aren't inherited by environments, so add each new binding to both. Then run `npx wrangler types` to regenerate `worker-configuration.d.ts`.
 
+### D1 migrations
+
+The schema lives in [`migrations/`](migrations) (`0001_bookings.sql`, …). CI applies new migrations before the code goes live: `pr-preview.yml` to the staging database, `deploy.yml` to production. Keep migrations **additive** (never drop or rename a column the running code still uses), because the old code keeps running until the deploy finishes.
+
+```bash
+npx wrangler d1 migrations apply kayak_adventure_db --local   # local database used by npm run dev
+npx wrangler d1 migrations list kayak_adventure_db --remote --env staging   # what staging has applied
+```
+
 ## Deployment
 
 | Event | Workflow | Result |
 |---|---|---|
 | PR into `prod` | `pr-checks.yml` | Lint, type check, build |
-| PR into `prod` | `pr-preview.yml` | Preview version on the **staging** Worker (staging data), with the link posted on the PR |
-| Push to `prod` | `deploy.yml` | Production deploy |
+| PR into `prod` | `pr-preview.yml` | Staging D1 migrations, then a preview version on the **staging** Worker (staging data), with the link posted on the PR |
+| Push to `prod` | `deploy.yml` | Production D1 migrations, then the production deploy |
 
 CI needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets.
 

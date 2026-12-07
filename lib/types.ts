@@ -2,6 +2,7 @@ export interface CloudflareEnv {
   kayak_CMS_KV: KVNamespace;
   kayak_adventure_gallery: R2Bucket;
   LOGIN_RATE_LIMITER: RateLimit;
+  kayak_adventure_db: D1Database; // bookings (lib/bookings/repo.ts)
   ADMIN_SECRET: string;
   AUTH_SECRET: string;
 }

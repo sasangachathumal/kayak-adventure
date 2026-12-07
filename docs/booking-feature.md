@@ -2,7 +2,7 @@
 
 The source of truth for the booking feature. Read this before working on bookings, and **update it whenever the implementation differs from it**; use the change log at the bottom.
 
-- **Status:** designed on 2026-12-03, not yet built.
+- **Status:** designed on 2026-12-03. Steps 1–2 built (staging, D1 groundwork); nothing customer-facing yet.
 - **Owner setup steps:** [booking-setup.md](booking-setup.md).
 
 ---
@@ -152,8 +152,8 @@ Indexes: `(status, tour_date)` and `(tour_date)`.
 |---|---|---|
 | `id` | INTEGER PK AUTOINCREMENT | |
 | `booking_id` | TEXT NOT NULL | FK → `bookings(id)` ON DELETE CASCADE |
-| `type` | TEXT NOT NULL | `created`, `confirmed`, `declined`, `cancelled`, `rescheduled`, `completed`, `no_show`, `email_sent`, `email_failed` |
-| `actor` | TEXT NOT NULL | `customer`, `owner` or `system` |
+| `type` | TEXT NOT NULL | `created`, `confirmed`, `declined`, `cancelled`, `rescheduled`, `completed`, `no_show`, `email_sent`, `email_failed`. Checked in code (`lib/bookings/types.ts`), not with a `CHECK`, so new types (e.g. Phase 2 WhatsApp) need no table rebuild. |
+| `actor` | TEXT NOT NULL | `customer`, `owner` or `system` (checked in code, like `type`) |
 | `data` | TEXT | JSON, e.g. `{ "reason": "…" }`, `{ "template": "confirmed", "to": "…" }`, `{ "from": {date,time}, "to": {date,time} }` |
 | `created_at` | INTEGER NOT NULL | |
 
@@ -318,7 +318,7 @@ One commit per step. Each step runs typecheck and lint, plus `npx -y npm@10 ci -
 |---|---|---|
 | 0 | **This documentation** | Review the docs; confirm or change the defaults (§2) |
 | 1 (built 2026-12-05) | Staging environment: `env.staging` (KV, R2, D1, rate limit) and the `pr-preview.yml` change. The D1 binding is declared in both environments; no code uses it yet. | The preview runs on the staging Worker; admin edits don't touch production |
-| 2 | D1 groundwork: binding, migration, `repo.ts`, `transitions.ts`, CI migration steps | Migrations applied on staging; the site still works |
+| 2 (built 2026-12-07) | D1 groundwork: binding, migration, `types.ts`, `repo.ts`, `transitions.ts`, CI migration steps | Migrations applied on staging; the site still works |
 | 3 | `/book` form, API, Turnstile, rate limit, success screen with WhatsApp handoff (no emails yet) | Submit valid and invalid requests; rate limit; the row appears in staging D1 |
 | 4 | Admin Bookings tab: list, detail, all actions, delete | Every action, including `409` on a stale status |
 | 5 | Emails: customer and owner templates, resend | Real emails to a test address on staging |
@@ -376,4 +376,5 @@ Planned design:
 | 2026-12-03 | Initial design (Phase 1 + Phase 2 outline). |
 | 2026-12-05 | Step 1: staging environment added. The D1 binding is named `kayak_adventure_db` (matching the existing naming style) instead of `DB`. Resource IDs recorded in §3. Staging uses the same binding names as production. |
 | 2026-12-05 | Owner confirmed the defaults. D-A2 is now LKR by default, with USD/AUD/RUB selectable on confirm. D-A4 is now 6 months ahead. Reply-To and owner alerts use `hello@kayakadventure.lk`, forwarded via Email Routing. `SITE_URL` = `https://kayakadventure.lk`. Privacy note drafted. |
+| 2026-12-07 | Step 2: `migrations/0001_bookings.sql`, `lib/bookings/{types,transitions,repo}.ts`, `kayak_adventure_db` in `CloudflareEnv`, and migration steps in `pr-preview.yml` (staging) and `deploy.yml` (production), both before the upload/deploy. Differences from the design: event `type`/`actor` are validated in code rather than with `CHECK` (§5); the guarded update's event insert uses `INSERT … SELECT … WHERE changes() = 1` in the same batch (verified locally: a stale update writes no event; deleting a booking cascades to its events); the paged list query (`GET /api/admin/bookings`) is left for step 4, where its filters are built; manage-token hashing (`tokens.ts`) comes with step 3, and `createBooking()` takes the hash as an argument. |
 | 2026-12-06 | Privacy note approved. `hello@` forwarding (A7) is working. Staging test address provided (Q5). CI token has D1 Edit. All open questions answered. |

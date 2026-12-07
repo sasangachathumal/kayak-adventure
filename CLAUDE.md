@@ -24,6 +24,7 @@ npm run preview              # OpenNext build + local Workers preview (closest t
 npm run deploy               # build + deploy — normally done by CI, not by hand
 npx wrangler types           # regenerate worker-configuration.d.ts after editing wrangler.jsonc
 npm run check-config-local   # KV/R2 round-trip against local bindings
+npx wrangler d1 migrations apply kayak_adventure_db --local   # apply migrations/*.sql to the local D1 used by npm run dev
 ```
 
 Local secrets live in `.dev.vars` (copy `.dev.vars.example`): `ADMIN_SECRET` (login password), `AUTH_SECRET` (cookie signing key).
@@ -66,6 +67,7 @@ Admin UI (client, app/admin)  ──fetch──▶  /api/admin/*  ──write─
 - `/api/media/*` serves any R2 key; `hidden` only filters listings. Types outside the allowlist are served as downloads (`application/octet-stream`), always with `nosniff`.
 - Run anything needing real bindings through `npm run dev` / `npm run preview`, not plain `node`.
 - **Two environments** in `wrangler.jsonc`: production at the top level (Worker `kayak-adventure`), and `env.staging` (Worker `kayak-adventure-staging`, with its own KV, R2 and D1). Bindings aren't inherited, so **add every new binding to both**, using the same binding name. Run `npx wrangler types` afterwards. PR previews deploy to staging; production deploys only from `prod`.
+- **D1 migrations** (`migrations/*.sql`) are applied by CI *before* the new code deploys (staging in `pr-preview.yml`, production in `deploy.yml`), so keep them additive: never drop or rename a column the running code still uses. Bookings D1 access goes only through [lib/bookings/repo.ts](lib/bookings/repo.ts); status changes go through its guarded `transition()`.
 - CI runs Node 22 / npm 10 with `npm ci`; a lock file written by a newer local npm can fail there. After dependency changes, check with `npx -y npm@10 ci --dry-run --ignore-scripts`.
 
 ## Branches & deploy

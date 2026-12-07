@@ -77,10 +77,13 @@ This creates the Worker `kayak-adventure-staging`. After it exists, PR previews 
 
 ### B2. Staging secrets
 ```bash
-npx wrangler secret put ADMIN_SECRET --env staging        # staging admin password
-npx wrangler secret put AUTH_SECRET --env staging         # long random string, different from production
-npx wrangler secret put TURNSTILE_SECRET_KEY --env staging
+npx wrangler versions secret put ADMIN_SECRET --env staging        # staging admin password
+npx wrangler versions secret put AUTH_SECRET --env staging         # long random string, different from production
+npx wrangler versions secret put TURNSTILE_SECRET_KEY --env staging   # the STAGING widget's secret
 ```
+Use **`versions secret put`** for staging. PR previews upload new staging versions without deploying them, so the latest version is never the deployed one, and plain `secret put` fails with *"the latest version of your Worker isn't currently deployed"*. `versions secret put` saves the secret on a new version without deploying.
+
+After changing a staging secret, **re-run the PR preview workflow** (PR → Checks → PR preview → Re-run all jobs). An existing preview keeps the secrets it was uploaded with; only a new upload picks up the change.
 
 ### B3. Production Turnstile secret (later, before the booking form reaches production)
 ```bash

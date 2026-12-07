@@ -71,7 +71,7 @@ Bindings are defined in [`wrangler.jsonc`](wrangler.jsonc), for two environments
 | `BOOKING_RATE_LIMITER` | Rate limiter | Booking requests: 3 per IP per minute |
 | `TURNSTILE_SITE_KEY` | Var | Public Turnstile key for the `/book` form (different per environment) |
 
-Secrets are set per Worker (add `--env staging` for staging):
+Secrets are set per Worker. For **staging**, use `npx wrangler versions secret put <NAME> --env staging` (previews leave the latest staging version undeployed, so plain `secret put` fails), then re-run the PR preview so it picks up the change. Production:
 
 ```bash
 npx wrangler secret put ADMIN_SECRET          # admin login password

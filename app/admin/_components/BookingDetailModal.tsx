@@ -24,10 +24,19 @@ import {
   type Booking,
   type BookingAction,
   type BookingEvent,
+  type BookingSettings,
   type Currency,
+  type MessageTemplate,
 } from '@/lib/bookings/types';
 import { availableActions, isTourDayOrLater } from '@/lib/bookings/transitions';
-import { DURATION_OPTIONS, OWNER_MESSAGE_MAX, REASON_MAX, bookingDateRange } from '@/lib/bookings/validation';
+import {
+  DURATION_OPTIONS,
+  OWNER_MESSAGE_MAX,
+  REASON_MAX,
+  bookingDateRange,
+  parsePriceToCents,
+} from '@/lib/bookings/validation';
+import { fillTemplate, suggestPrice, type TemplateValues } from '@/lib/bookings/suggest';
 import {
   formatDuration,
   formatPrice,
@@ -121,9 +130,13 @@ const labelClass = 'block text-xs font-semibold text-zinc-500 tracking-wider mb-
 
 type ActionFields = Record<string, string | number>;
 
+/** The template the message was last filled from, and the text it produced. */
+type FilledFrom = { templateId: string; text: string } | null;
+
 function ActionForm({
   booking,
   action,
+  bookingSettings,
   busy,
   error,
   onSubmit,
@@ -131,23 +144,75 @@ function ActionForm({
 }: {
   booking: Booking;
   action: BookingAction;
+  bookingSettings: BookingSettings;
   busy: boolean;
   error: string;
   onSubmit: (fields: ActionFields) => void;
   onCancel: () => void;
 }) {
-  const [tourDate, setTourDate] = React.useState(booking.tourDate);
-  const [time, setTime] = React.useState(booking.confirmedTime ?? '');
-  const [duration, setDuration] = React.useState(String(booking.durationMinutes ?? ''));
-  const [price, setPrice] = React.useState(priceInputValue(booking.priceAmountCents));
-  const [currency, setCurrency] = React.useState<Currency>(booking.priceCurrency ?? DEFAULT_CURRENCY);
-  const [message, setMessage] = React.useState(booking.ownerMessage ?? '');
-  const [reason, setReason] = React.useState('');
-
   const needsDetails = action === 'confirm' || action === 'reschedule';
   const needsReason = action === 'decline' || action === 'cancel';
   const destructive = needsReason;
   const range = bookingDateRange();
+
+  const messageTemplates = bookingSettings.messageTemplates ?? [];
+  const reasonTemplates = bookingSettings.reasonTemplates ?? [];
+  const suggestion = suggestPrice(bookingSettings.pricing, booking.adults, booking.children);
+
+  const templateValues = (over: { tourDate?: string; time?: string } = {}): TemplateValues => ({
+    name: booking.name,
+    tourDate: over.tourDate ?? booking.tourDate,
+    time: over.time ?? booking.confirmedTime ?? '',
+    adults: booking.adults,
+    children: booking.children,
+    ref: booking.ref,
+  });
+
+  // Initial values: a confirm without a price/message gets the suggestion and the default template.
+  const [initial] = React.useState(() => {
+    const usePriceSuggestion = action === 'confirm' && booking.priceAmountCents === null && suggestion !== null;
+    const defaultTemplate =
+      action === 'confirm' && !booking.ownerMessage
+        ? messageTemplates.find((t) => t.id === bookingSettings.defaultMessageTemplateId)
+        : undefined;
+    const filled = defaultTemplate ? fillTemplate(defaultTemplate.body, templateValues()) : null;
+    return {
+      price: usePriceSuggestion ? priceInputValue(suggestion.cents) : priceInputValue(booking.priceAmountCents),
+      currency: usePriceSuggestion ? suggestion.currency : (booking.priceCurrency ?? DEFAULT_CURRENCY),
+      message: filled ?? booking.ownerMessage ?? '',
+      filledFrom: defaultTemplate && filled ? { templateId: defaultTemplate.id, text: filled } : null,
+    };
+  });
+
+  const [tourDate, setTourDate] = React.useState(booking.tourDate);
+  const [time, setTime] = React.useState(booking.confirmedTime ?? '');
+  const [duration, setDuration] = React.useState(String(booking.durationMinutes ?? ''));
+  const [price, setPrice] = React.useState(initial.price);
+  const [currency, setCurrency] = React.useState<Currency>(initial.currency);
+  const [message, setMessage] = React.useState(initial.message);
+  const [filledFrom, setFilledFrom] = React.useState<FilledFrom>(initial.filledFrom);
+  const [reason, setReason] = React.useState('');
+
+  function applyMessageTemplate(id: string, over: { tourDate?: string; time?: string } = {}) {
+    const template = messageTemplates.find((t) => t.id === id);
+    if (!template) return;
+    const text = fillTemplate(template.body, templateValues({ tourDate, time, ...over }));
+    setMessage(text);
+    setFilledFrom({ templateId: id, text });
+  }
+
+  /** Date/time changed: re-fill the message if it's still exactly what a template produced. */
+  function refillMessage(over: { tourDate?: string; time?: string }) {
+    if (filledFrom && message === filledFrom.text) applyMessageTemplate(filledFrom.templateId, over);
+  }
+
+  function applyReasonTemplate(id: string) {
+    const template = reasonTemplates.find((t) => t.id === id);
+    if (template) setReason(fillTemplate(template.body, templateValues()));
+  }
+
+  const typedCents = parsePriceToCents(price);
+  const differsFromSuggestion = suggestion !== null && (typedCents !== suggestion.cents || currency !== suggestion.currency);
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -181,7 +246,10 @@ function ActionForm({
             min={range.min}
             max={range.max}
             value={tourDate}
-            onChange={(e) => setTourDate(e.target.value)}
+            onChange={(e) => {
+              setTourDate(e.target.value);
+              refillMessage({ tourDate: e.target.value });
+            }}
             required
             className={inputClass}
           />
@@ -193,7 +261,17 @@ function ActionForm({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={labelClass} htmlFor="bk-time">Start time *</label>
-              <input id="bk-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} required className={inputClass} />
+              <input
+                id="bk-time"
+                type="time"
+                value={time}
+                onChange={(e) => {
+                  setTime(e.target.value);
+                  refillMessage({ time: e.target.value });
+                }}
+                required
+                className={inputClass}
+              />
             </div>
             <div>
               <label className={labelClass} htmlFor="bk-duration">Tour length *</label>
@@ -237,8 +315,32 @@ function ActionForm({
               </select>
             </div>
           </div>
+          {suggestion ? (
+            <div className="-mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-500">
+              <span>Suggested: {suggestion.breakdown}</span>
+              {differsFromSuggestion && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPrice(priceInputValue(suggestion.cents));
+                    setCurrency(suggestion.currency);
+                  }}
+                  className="font-semibold text-brand hover:text-brand-hover cursor-pointer"
+                >
+                  Use
+                </button>
+              )}
+            </div>
+          ) : (
+            !bookingSettings.pricing && (
+              <p className="-mt-1.5 text-xs text-zinc-400">
+                Tip: set adult and child prices in Settings → Booking settings to get a suggested price.
+              </p>
+            )
+          )}
           <div>
             <label className={labelClass} htmlFor="bk-message">Message to the customer</label>
+            <TemplatePicker label="message" templates={messageTemplates} onPick={(id) => applyMessageTemplate(id)} />
             <textarea
               id="bk-message"
               rows={3}
@@ -255,6 +357,7 @@ function ActionForm({
       {needsReason && (
         <div>
           <label className={labelClass} htmlFor="bk-reason">Reason (optional)</label>
+          <TemplatePicker label="reason" templates={reasonTemplates} onPick={applyReasonTemplate} />
           <textarea
             id="bk-reason"
             rows={2}
@@ -305,17 +408,53 @@ function ActionForm({
   );
 }
 
+/** "Use a template…" select; picking fills the text field, which stays editable. */
+function TemplatePicker({
+  label,
+  templates,
+  onPick,
+}: {
+  label: 'message' | 'reason';
+  templates: MessageTemplate[];
+  onPick: (id: string) => void;
+}) {
+  if (templates.length === 0) {
+    return (
+      <p className="text-xs text-zinc-400 mb-1.5">
+        Tip: add {label} templates in Settings → Booking settings.
+      </p>
+    );
+  }
+  return (
+    <select
+      aria-label={`Use a ${label} template`}
+      value=""
+      onChange={(e) => {
+        if (e.target.value) onPick(e.target.value);
+      }}
+      className={`${inputClass} mb-2`}
+    >
+      <option value="">Use a template…</option>
+      {templates.map((t) => (
+        <option key={t.id} value={t.id}>{t.title}</option>
+      ))}
+    </select>
+  );
+}
+
 // ─── Details ───────────────────────────────────────────────────────────────────
 
 type DetailState = { key: string; booking: Booking | null; events: BookingEvent[]; error: string | null };
 
 function BookingDetails({
   bookingId,
+  bookingSettings,
   onClose,
   onChanged,
   showFeedback,
 }: {
   bookingId: string;
+  bookingSettings: BookingSettings;
   onClose: () => void;
   onChanged: () => void;
   showFeedback: ShowFeedback;
@@ -520,6 +659,7 @@ function BookingDetails({
               key={action}
               booking={booking}
               action={action}
+              bookingSettings={bookingSettings}
               busy={busy}
               error={actionError}
               onSubmit={runAction}
@@ -613,19 +753,22 @@ function Detail({ icon: Icon, label, value }: { icon: React.ComponentType<{ clas
 
 interface BookingDetailModalProps {
   bookingId: string | null;
+  /** Suggested prices and templates for the action forms */
+  bookingSettings: BookingSettings;
   onClose: () => void;
   /** Called after any change (action or delete), so the list can reload */
   onChanged: () => void;
   showFeedback: ShowFeedback;
 }
 
-export default function BookingDetailModal({ bookingId, onClose, onChanged, showFeedback }: BookingDetailModalProps) {
+export default function BookingDetailModal({ bookingId, bookingSettings, onClose, onChanged, showFeedback }: BookingDetailModalProps) {
   if (!bookingId) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-zinc-950/40 backdrop-blur-xs animate-in fade-in duration-200">
       <BookingDetails
         key={bookingId}
         bookingId={bookingId}
+        bookingSettings={bookingSettings}
         onClose={onClose}
         onChanged={onChanged}
         showFeedback={showFeedback}

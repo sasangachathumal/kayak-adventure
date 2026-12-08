@@ -5,7 +5,7 @@ import { CalendarCheck, Clock, History, Inbox, Loader2, RotateCcw, Search, X } f
 import SegmentedControl from './SegmentedControl';
 import BookingCard from './BookingCard';
 import BookingDetailModal from './BookingDetailModal';
-import type { Booking } from '@/lib/bookings/types';
+import type { Booking, BookingSettings } from '@/lib/bookings/types';
 
 // Admin Bookings tab (docs/booking-feature.md §7). Unlike the CMS tabs it loads its own data,
 // because bookings are paged and filtered in D1 rather than loaded as one list.
@@ -34,9 +34,11 @@ interface BookingsTabProps {
   onPendingCount: (count: number) => void;
   /** From /admin?booking=<id>: open this booking first */
   openBookingId: string | null;
+  /** Suggested prices and templates for the action forms */
+  bookingSettings: BookingSettings;
 }
 
-export default function BookingsTab({ showFeedback, onPendingCount, openBookingId }: BookingsTabProps) {
+export default function BookingsTab({ showFeedback, onPendingCount, openBookingId, bookingSettings }: BookingsTabProps) {
   const [filter, setFilter] = React.useState<Filter>('pending');
   const [search, setSearch] = React.useState('');
   const [query, setQuery] = React.useState(''); // debounced search
@@ -211,6 +213,7 @@ export default function BookingsTab({ showFeedback, onPendingCount, openBookingI
 
       <BookingDetailModal
         bookingId={selectedId}
+        bookingSettings={bookingSettings}
         onClose={closeDetails}
         onChanged={() => setRefresh((n) => n + 1)}
         showFeedback={showFeedback}

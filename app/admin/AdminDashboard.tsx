@@ -95,6 +95,7 @@ export default function AdminDashboard({
               showFeedback={showFeedback}
               onPendingCount={setPendingBookings}
               openBookingId={openBookingId}
+              bookingSettings={bookingSettings}
             />
           )}
           {tab === 'gallery' && (

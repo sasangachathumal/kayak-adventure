@@ -59,7 +59,7 @@ export default function DateCalendar({
       aria-describedby={describedBy}
       tabIndex={-1}
       className={cn(
-        "w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-2 sm:p-3 outline-none transition-colors",
+        "w-full rounded-2xl border border-zinc-200 bg-white p-2 sm:p-3 outline-none transition-colors",
         "focus:border-brand focus:ring-3 focus:ring-brand/20",
         invalid && "border-red-400 ring-3 ring-red-400/15",
         className,
@@ -77,8 +77,13 @@ export default function DateCalendar({
         endMonth={maxDate}
         disabled={[...(minDate ? [{ before: minDate }] : []), ...(maxDate ? [{ after: maxDate }] : [])]}
         showOutsideDays={false}
-        // Brand colour for the selected day; cells grow to fill the width (≥ 32 px).
-        className="w-full bg-transparent p-0 [--cell-size:--spacing(8)] [--primary:var(--color-brand)] [--primary-foreground:#fff]"
+        // Brand colour for the selected day. Cells grow to fill the full width (≥ 32 px): square
+        // on phones; from `sm` up they'd get too tall, so they keep a fixed 48 px height instead.
+        // (`rdp-day` is on both the cell and its button.)
+        className={cn(
+          "w-full bg-transparent p-0 [--cell-size:--spacing(8)] [--primary:var(--color-brand)] [--primary-foreground:#fff]",
+          "sm:[&_.rdp-day]:aspect-auto sm:[&_button.rdp-day]:h-12",
+        )}
         classNames={{ root: "w-full" }}
       />
       <p className="mt-2 px-1 pb-1 font-sans text-[13.5px] text-zinc-600" aria-live="polite">

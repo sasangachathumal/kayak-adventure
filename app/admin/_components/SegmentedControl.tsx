@@ -14,6 +14,8 @@ interface SegmentedControlProps<T extends string | number> {
   onChange: (value: T) => void;
   activeColor?: string;
   className?: string;
+  /** Hide the option icons below `sm`, so more options fit on a phone */
+  hideIconsOnMobile?: boolean;
 }
 
 export default function SegmentedControl<T extends string | number>({
@@ -22,6 +24,7 @@ export default function SegmentedControl<T extends string | number>({
   onChange,
   activeColor = 'bg-zinc-900',
   className = '',
+  hideIconsOnMobile = false,
 }: SegmentedControlProps<T>) {
   const [indicator, setIndicator] = React.useState<{ left: number; width: number } | null>(null);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
@@ -74,7 +77,7 @@ export default function SegmentedControl<T extends string | number>({
               isActive ? 'text-white' : 'text-zinc-600 hover:text-zinc-900'
             }`}
           >
-            {Icon && <Icon className="w-3.5 h-3.5" />}
+            {Icon && <Icon className={`w-3.5 h-3.5 ${hideIconsOnMobile ? 'hidden sm:block' : ''}`} />}
             <span>{opt.label}</span>
           </button>
         );

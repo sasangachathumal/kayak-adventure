@@ -158,15 +158,19 @@ export default function BookingsTab({ showFeedback, onPendingCount, openBookingI
             { value: 'all', label: 'All', icon: Clock },
           ]}
           activeColor="bg-zinc-900"
+          hideIconsOnMobile
+          className="shrink-0"
         />
+        {/* Icon-only on phones so the filters and Refresh fit on one line */}
         <button
           onClick={() => setRefresh((n) => n + 1)}
           disabled={loading}
-          className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-500 hover:text-zinc-900 bg-zinc-100 hover:bg-zinc-200 px-3 py-1.5 rounded-full transition-colors shrink-0 cursor-pointer disabled:opacity-50"
+          className="inline-flex items-center justify-center gap-1 text-xs font-semibold text-zinc-600 hover:text-zinc-900 bg-white sm:bg-zinc-100 hover:bg-zinc-200 border border-zinc-200/80 sm:border-transparent shadow-xs sm:shadow-none size-9 sm:size-auto sm:px-3 sm:py-1.5 rounded-full transition-colors shrink-0 cursor-pointer disabled:opacity-50"
           title="Reload the list"
+          aria-label="Refresh"
         >
-          <RotateCcw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          <span>Refresh</span>
+          <RotateCcw className={`w-4 h-4 sm:w-3.5 sm:h-3.5 ${loading ? 'animate-spin' : ''}`} />
+          <span className="hidden sm:inline">Refresh</span>
         </button>
       </div>
 

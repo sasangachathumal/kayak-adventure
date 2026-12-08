@@ -6,6 +6,7 @@ import {
   getTestimonialsForSite,
   getFAQs,
   getSiteSettings,
+  getBookingSettings,
 } from '@/lib/content';
 import { countPending } from '@/lib/bookings/repo';
 import AdminDashboard from './AdminDashboard';
@@ -27,12 +28,13 @@ export default async function AdminPage({ searchParams }: Props) {
     redirect(bookingId ? `/admin/login?next=${encodeURIComponent(`/admin?booking=${bookingId}`)}` : '/admin/login');
   }
 
-  const [gallery, featuredGallery, testimonials, faqs, settings, pendingBookings] = await Promise.all([
+  const [gallery, featuredGallery, testimonials, faqs, settings, bookingSettings, pendingBookings] = await Promise.all([
     getGallery(),
     getFeaturedGallery(),
     getTestimonialsForSite(), // null = never saved (or KV error): the site shows built-in reviews
     getFAQs(),
     getSiteSettings(),
+    getBookingSettings(),
     // Only the badge count; the Bookings tab loads its own data.
     countPending().catch((err: unknown) => {
       console.error('Admin: could not count pending bookings', err);
@@ -48,6 +50,7 @@ export default async function AdminPage({ searchParams }: Props) {
       testimonialsSaved={testimonials !== null}
       faqs={faqs}
       settings={settings}
+      bookingSettings={bookingSettings}
       pendingBookings={pendingBookings}
       openBookingId={bookingId}
     />

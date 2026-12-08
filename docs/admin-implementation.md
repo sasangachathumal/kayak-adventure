@@ -85,6 +85,7 @@ Types are in [lib/types.ts](../lib/types.ts). Each collection is stored as **one
 | `testimonials` | `Testimonial[]` | Rating 1–5 (default 5), platform (`google`, `facebook`, `instagram`, `whatsapp`, `tripadvisor`), optional avatar. |
 | `faqs` | `FAQItem[]` | If never saved, `DEFAULT_FAQS` is used. A saved empty list stays empty. |
 | `settings` | `SiteSettings` | Merged over `DEFAULT_SETTINGS`. |
+| `booking_settings` | `BookingSettings` ([lib/bookings/types.ts](../lib/bookings/types.ts)) | **Admin-only**: suggested prices (adult/child + currency) and message/reason templates. Read by `getBookingSettings()` (never throws, `{}` fallback) on the admin page only; never passed to public pages. `PUT` replaces the whole object. |
 
 `GalleryItem`, `Testimonial` and `FAQItem` have a `hidden` flag. Hidden items stay in the admin but are filtered out of public pages. List order in KV is display order.
 
@@ -127,6 +128,7 @@ R2 object keys:
 | `/api/admin/testimonials` | `POST` (multipart) · `PUT` (multipart or JSON) · `DELETE` · `PATCH` | [testimonials/route.ts](../app/api/admin/testimonials/route.ts) |
 | `/api/admin/faqs` | `POST` · `PUT` · `DELETE` · `PATCH` (JSON) | [faqs/route.ts](../app/api/admin/faqs/route.ts) |
 | `/api/admin/settings` | `GET` · `PUT` | [settings/route.ts](../app/api/admin/settings/route.ts) |
+| `/api/admin/booking-settings` | `GET` · `PUT` (whole object) | [booking-settings/route.ts](../app/api/admin/booking-settings/route.ts), validated by [lib/bookings/settings-input.ts](../lib/bookings/settings-input.ts) |
 | `/api/admin/bookings` | `GET ?filter=&q=&cursor=` | [bookings/route.ts](../app/api/admin/bookings/route.ts) (D1, see [booking-feature.md §6](booking-feature.md#6-api-contracts)) |
 | `/api/admin/bookings/<id>` | `GET` · `PATCH { action, expectedStatus, … }` · `DELETE` | [bookings/[id]/route.ts](../app/api/admin/bookings/[id]/route.ts) |
 | `/api/media/<r2-key>` | `GET` (public) | [media/[...key]/route.ts](../app/api/media/[...key]/route.ts) |
@@ -165,7 +167,7 @@ Every response has `X-Content-Type-Options: nosniff`. A stored type outside the 
   - **Gallery** (`GalleryTab`): switch between main and featured galleries, search and filter, edit alt/span/hidden, delete, reorder. Uploads go through `GalleryUploadCard`, which queues several files and uploads them **one at a time**, watermarking images first.
   - **Testimonials** (`TestimonialsTab`, `TestimonialForm`, `EditTestimonialModal`): add or edit with rating, platform and avatar; hide; reorder; delete. Shows an amber "hidden on the website" notice (`SiteHiddenNotice`) when a saved list has no visible reviews.
   - **FAQs** (`FAQsTab`, `EditFAQModal`): add, edit, hide, reorder, delete. Shows the same notice when no FAQ is visible.
-  - **Settings** (`SettingsTab`): announcement bar, WhatsApp/phone/email, opening hours, pricing notice.
+  - **Settings** (`SettingsTab`): announcement bar, WhatsApp/phone/email, opening hours, pricing notice. Below it, a separate **Booking settings** card (`BookingSettingsCard`, own Save button): suggested price per adult/child and message/reason templates for the booking action forms.
 
 ### Watermark: [lib/watermark.ts](../lib/watermark.ts)
 

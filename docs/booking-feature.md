@@ -2,7 +2,7 @@
 
 The source of truth for the booking feature. Read this before working on bookings, and **update it whenever the implementation differs from it**; use the change log at the bottom.
 
-- **Status:** designed on 2026-12-03. Steps 1–4 built (staging, D1 groundwork, `/book` form, admin Bookings tab), plus the step 7 entry points (Book Now buttons, navbar, footer, Contact page, sitemap), which were brought forward. No emails are sent until step 5.
+- **Status:** designed on 2026-12-03. Steps 1–4 built (staging, D1 groundwork, `/book` form, admin Bookings tab), plus the step 7 entry points (Book Now buttons, navbar, footer, Contact page, sitemap), which were brought forward, and E1 (booking settings). E2–E3 come next; emails (step 5) wait for a paid plan. Admin app + push notifications are a later, separate feature (§16).
 - **Owner setup steps:** [booking-setup.md](booking-setup.md).
 
 ---
@@ -55,7 +55,19 @@ Out of scope: online payment, live availability and time slots, multiple tour pa
 **Privacy note (approved by the owner, 2026-12-06):**
 > We only use your details to arrange your tour and contact you about this booking. We don't share them with anyone. To have them deleted, message us on WhatsApp or email hello@kayakadventure.lk.
 
-**Default confirmation / meeting-point message:** to be written by the owner later in Settings (`bookingDefaultMessage`). It can be edited at any time.
+**Default confirmation / meeting-point message:** written by the owner in **Settings → Booking settings** as a message template marked "default" (E1, replaces the planned `bookingDefaultMessage`). It can be edited at any time.
+
+### Enhancements before emails (owner's decisions, 2026-12-08)
+
+Email (step 5) waits for a paid plan, so these mobile-experience improvements come first. Each is its own step (§11).
+
+| # | Decision | Why / notes |
+|---|---|---|
+| E-D1 | **Suggested price:** Settings hold a price per adult and per child plus a currency. On confirm, the price is pre-filled with `adults × adult + children × child`; the owner can still type any amount. | Saves typing; the owner keeps control for special tours. |
+| E-D2 | **Templates** for the confirm/reschedule message **and** the decline/cancel reason, with placeholders `{name}` (first name), `{date}`, `{time}`, `{guests}`, `{ref}`, filled in when picked; the text stays editable. One message template can be the **default**, pre-filled on confirm. | Same messages every day; consistent wording. |
+| E-D3 | Prices and templates live in a **separate, admin-only KV key `booking_settings`**, managed in a **Booking settings** card in the Settings tab (own Save button). | `settings` is passed to public pages; prices/templates must not be. |
+| E-D4 | **Date picker:** the official shadcn **Calendar** (Base UI version, `react-day-picker`), shown **inline** on `/book` and in the admin Reschedule form. | The native date input is awkward on phones. |
+| E-D5 | **Realtime + notifications** (installable admin app, Web Push, live refresh, app badge, "Keep me signed in" 30 days) is a **separate feature built after the booking feature** (after step 7). Design: §16. | Keeps the booking feature focused; no paid services needed. |
 
 ---
 
@@ -214,6 +226,17 @@ All responses are `{ ok: true, ... }` or `{ error: string }` with a status code,
 
   It returns `{ ok, booking }`, or `400` (validation, or action not available now), `404`, or `409` (stale status, from `expectedStatus` or the guarded update).
 - **`DELETE /api/admin/bookings/<id>`** returns `{ ok }`.
+- **`GET /api/admin/booking-settings`** returns `{ ok, bookingSettings }` (E1).
+- **`PUT /api/admin/booking-settings`** replaces the whole object and returns `{ ok, bookingSettings }`, or `400` with a message. Body:
+  ```json
+  {
+    "pricing": { "currency": "LKR", "adult": "5000", "child": "2500" },
+    "messageTemplates": [{ "id": "…", "title": "…", "body": "…" }],
+    "reasonTemplates": [{ "id": "…", "title": "…", "body": "…" }],
+    "defaultMessageTemplateId": "…"
+  }
+  ```
+  Prices are amounts in major units; empty = not set (stored as `adultCents` / `childCents`, `null` when not set). Up to 10 templates per list; title ≤ 60; body ≤ 1000 (messages) / ≤ 500 (reasons). Ids are kept when valid, otherwise generated. A default that isn't in the message list is dropped. Validation: `lib/bookings/settings-input.ts`.
 
 ---
 
@@ -246,12 +269,17 @@ All responses are `{ ok: true, ... }` or `{ error: string }` with a status code,
 - **Detail modal:**
   - all fields;
   - contact buttons: WhatsApp (`wa.me`), call (`tel:`), email (`mailto:`);
-  - **action forms** for the actions allowed in the current status; the confirm form is prefilled from Settings → `bookingDefaultMessage`;
+  - **action forms** for the actions allowed in the current status; from E2 the confirm form pre-fills the suggested price and the default message template, and the message/reason fields offer the templates (Settings → Booking settings);
   - a **history timeline** from `booking_events`, including email sent/failed with **Resend**;
   - **Delete**, with confirmation.
 - **Deep link:** `/admin?booking=<id>` opens that booking's modal, after login if needed (the login page's `?next=` only accepts `/admin` paths). Owner emails use this link.
 - **Tour length** is a dropdown in 30-minute steps (30 min – 6 h). **Mark completed / no-show** appear only from the tour date on.
 - Unlike the CMS tabs, the tab fetches its own data, because bookings are paged and queried rather than loaded as one list. `app/admin/page.tsx` only loads the pending count for the badge.
+
+### Admin: **Settings → Booking settings** (E1)
+- A separate card below the site settings, with its own Save button (`app/admin/_components/BookingSettingsCard.tsx`). Loaded by `app/admin/page.tsx` (`getBookingSettings()`), held in `AdminDashboard` state.
+- **Suggested price:** price per adult, price per child, currency. Empty = no suggestion.
+- **Placeholder legend**, then two lists: **Message templates** (one can be ticked "Fill in by default when confirming") and **Reason templates**. Each template has a title and text; add, delete, move up/down; up to 10 per list.
 
 ---
 
@@ -338,10 +366,14 @@ One commit per step. Each step runs typecheck and lint, plus `npx -y npm@10 ci -
 | 2 (built 2026-12-07) | D1 groundwork: binding, migration, `types.ts`, `repo.ts`, `transitions.ts`, CI migration steps | Migrations applied on staging; the site still works |
 | 3 (built 2026-12-08) | `/book` form, API, Turnstile, rate limit, success screen with WhatsApp handoff (no emails yet) | Submit valid and invalid requests; rate limit; the row appears in staging D1 |
 | 4 (built 2026-12-08) | Admin Bookings tab: list, detail, all actions, delete | Every action, including `409` on a stale status |
-| 5 | Emails: customer and owner templates, resend | Real emails to a test address on staging |
+| E1 (built 2026-12-08) | Booking settings: suggested prices (adult/child + currency) and message/reason templates in Settings → Booking settings; `booking_settings` KV key; `GET`/`PUT /api/admin/booking-settings` | Save, reload, validation errors; prices/templates not in public page source |
+| E2 | Action form uses them: suggested price pre-filled on confirm (with a "Use" hint), template pickers with placeholders, default message pre-filled | Confirm with and without prices; pick and edit templates |
+| E3 | Inline calendar (shadcn Calendar / `react-day-picker`) on `/book` and in admin Reschedule | Pick dates on a phone; out-of-range days disabled |
+| 5 | Emails: customer and owner templates, resend (waits for a paid plan) | Real emails to a test address on staging |
 | 6 | Customer manage link: page and cancel; the link is added to the emails and shown on the `/book` success screen (with copy button) | Cancel before and after the 24 h cutoff |
 | 7a (built 2026-12-08, brought forward) | Entry points: Book Now buttons (Hero, CTA, Footer), navbar pill and menu link, Contact page card, sitemap | Every entry point opens `/book`; layout on mobile and desktop |
-| 7 | Remaining: robots (`/booking/`, if not done in step 6), Settings default message, final docs | Full end-to-end flow on staging; production checked by the owner after merge |
+| 7 | Remaining: robots (`/booking/`, if not done in step 6), final docs (the default message is covered by E1/E2) | Full end-to-end flow on staging; production checked by the owner after merge |
+| Later | Separate feature: admin app, push notifications, live updates (§16) | See §16 |
 
 ---
 
@@ -387,6 +419,26 @@ Planned design:
 
 ---
 
+## 16. Later: admin app, push notifications and live updates (planned, not built)
+
+Owner's decisions, 2026-12-08. A separate feature, built only after the booking feature (steps 5–7) is finished and only when the owner asks. Four sub-steps, a commit each.
+
+**How push works:** standard **Web Push**, built into browsers. The Worker signs a message with our own **VAPID** keys and sends it, encrypted (`aes128gcm`), to the push service of the owner's browser (Google for Chrome/Android, Apple for Safari/iPhone, Mozilla for Firefox), which delivers it even when the app is closed. Free: no third-party account (Firebase, OneSignal, Pusher), no paid plan, no Durable Objects. iPhone needs the admin installed on the home screen (iOS 16.4+).
+
+1. **"Keep me signed in"**: a login checkbox; ticked = 30-day session, unticked = 8 h as now. `createSession(secret, ttlMs)`; the cookie `maxAge` matches. Sessions are stateless, so logging out doesn't revoke other devices; rotating `AUTH_SECRET` signs out everywhere.
+2. **Installable admin app (PWA)**: an admin-only manifest (`start_url`/`scope` `/admin`, standalone, brand colour, icons generated with `next/og`), linked only from `/admin` and `/admin/login`; `public/admin-sw.js` (scope `/admin`) handles push and notification clicks only, **no offline caching**.
+3. **Web Push on new bookings** (and customer cancellations once step 6 exists):
+   - a Workers-compatible library (`@pushforge/builder`, or `web-push-neo`);
+   - `VAPID_PUBLIC_KEY` + `VAPID_SUBJECT` vars and a `VAPID_PRIVATE_KEY` secret, in both environments with separate keys (the owner generates and sets them);
+   - `migrations/0002_push_subscriptions.sql` (`endpoint` UNIQUE, `p256dh`, `auth`, `label`, `created_at`, `last_success_at`, `failures`), accessed only through `lib/push/repo.ts`;
+   - `app/api/admin/push` (list, subscribe, remove, test);
+   - `lib/push/send.ts` `notifyOwner()`, called from `POST /api/bookings` via `ctx.waitUntil` so it never delays or fails a booking; expired subscriptions (404/410) are removed;
+   - notification: "New booking KA-XXXXXX — Anna · Fri 12 Dec · Sunrise · 2 adults, 1 child", opening `/admin?booking=<id>`;
+   - a "Notifications on this device" panel in Settings: enable (on a tap), status, test, device list.
+4. **Live updates**: the service worker tells open admin windows when a push arrives and the Bookings tab refetches; fallbacks are refetch on focus/visibility and 60 s polling while visible. The pending count also goes to the page title and the app icon badge.
+
+---
+
 ## 15. Change log
 
 | Date | Change |
@@ -394,6 +446,7 @@ Planned design:
 | 2026-12-03 | Initial design (Phase 1 + Phase 2 outline). |
 | 2026-12-05 | Step 1: staging environment added. The D1 binding is named `kayak_adventure_db` (matching the existing naming style) instead of `DB`. Resource IDs recorded in §3. Staging uses the same binding names as production. |
 | 2026-12-05 | Owner confirmed the defaults. D-A2 is now LKR by default, with USD/AUD/RUB selectable on confirm. D-A4 is now 6 months ahead. Reply-To and owner alerts use `hello@kayakadventure.lk`, forwarded via Email Routing. `SITE_URL` = `https://kayakadventure.lk`. Privacy note drafted. |
+| 2026-12-08 | Enhancements before emails (owner's decisions E-D1–E-D5, §2): email waits for a paid plan. Planned E1 (booking settings), E2 (action form uses them), E3 (inline calendar); realtime/push/admin app recorded as a later separate feature (§16). **E1 built:** `BookingSettings` / `MessageTemplate` types in `lib/bookings/types.ts` (not `lib/types.ts`, next to `Currency`), KV key `booking_settings` with `getBookingSettings()` / `saveBookingSettings()` in `lib/content.ts`, `lib/bookings/settings-input.ts`, `GET`/`PUT /api/admin/booking-settings`, `BookingSettingsCard` in the Settings tab, placeholder list in `lib/bookings/suggest.ts`. PUT replaces the whole object, so no strict read-for-write is needed. Replaces the planned Settings `bookingDefaultMessage`. |
 | 2026-12-08 | Entry points brought forward from step 7 (owner's request: `/book` could only be reached by typing the URL). Built as step 7a: Book Now + secondary WhatsApp Contact Us in the Hero and CTA; a Book Now pill in the navbar header (desktop and mobile) and Book a Tour in the menu; a Book Now button in the footer; a Book Online card on the Contact page; `/book` in the sitemap. Also fixed: the navbar logo was dark on `/book`'s dark hero. Once merged to prod, `/book` is public before emails (step 5) exist, so the owner checks the admin tab for new requests. |
 | 2026-12-08 | Step 4 testing fixes: the **Past** filter now also includes completed / no-show bookings (a tour completed today was missing until the next day); the admin tab highlight re-measures when the pending badge appears or disappears. Owner's choice for step 6: the manage link is also shown on the `/book` success screen (`POST /api/bookings` will return `manageUrl`), not only emailed. |
 | 2026-12-08 | Step 4: admin Bookings tab (`app/admin/_components/{BookingsTab,BookingCard,BookingDetailModal}.tsx`), `GET /api/admin/bookings`, `GET`/`PATCH`/`DELETE /api/admin/bookings/[id]`, `listBookings()` in the repo, `validateOwnerAction()`, `lib/bookings/{dates,format}.ts` (shared helpers; date maths moved out of `validation.ts`/`transitions.ts`), `BookingChanges` moved to `types.ts`. Owner's choices: Bookings is the first and default admin tab; filters Pending / Upcoming / Past / All; Completed / No-show only from the tour date; tour length dropdown in 30-minute steps. Differences from the design: the list takes `filter=` instead of `status=&from=&to=` (no date-range filter); paging is offset-based; PATCH takes `expectedStatus` for a clear `409`; reschedule requires time, length and price (prefilled); `resend_email` waits for step 5; the confirm message is not yet prefilled (Settings `bookingDefaultMessage` is step 7). The login page honours `?next=` (admin paths only) so the deep link survives login. |

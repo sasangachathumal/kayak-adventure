@@ -3,14 +3,24 @@
 import * as React from 'react';
 import { Loader2, Save, Bell, Phone, ArrowUpRight } from 'lucide-react';
 import type { SiteSettings } from '@/lib/types';
+import type { BookingSettings } from '@/lib/bookings/types';
+import BookingSettingsCard from './BookingSettingsCard';
 
 interface SettingsTabProps {
   settings: SiteSettings;
   setSettings: React.Dispatch<React.SetStateAction<SiteSettings>>;
+  bookingSettings: BookingSettings;
+  setBookingSettings: React.Dispatch<React.SetStateAction<BookingSettings>>;
   showFeedback: (type: 'success' | 'error', message: string) => void;
 }
 
-export default function SettingsTab({ settings, setSettings, showFeedback }: SettingsTabProps) {
+export default function SettingsTab({
+  settings,
+  setSettings,
+  bookingSettings,
+  setBookingSettings,
+  showFeedback,
+}: SettingsTabProps) {
   const [announcementEnabled, setAnnouncementEnabled] = React.useState(
     settings.announcement?.enabled ?? false
   );
@@ -110,6 +120,7 @@ export default function SettingsTab({ settings, setSettings, showFeedback }: Set
   const labelClass = 'block text-xs font-semibold text-zinc-500 tracking-wider mb-1.5';
 
   return (
+    <div className="space-y-6 sm:space-y-8">
     <form onSubmit={handleSaveSettings} className="space-y-6 sm:space-y-8">
       {/* 1. Announcement Banner Settings */}
       <div className="bg-white rounded-2xl sm:rounded-3xl border border-zinc-200 shadow-sm p-4 sm:p-6 md:p-8">
@@ -282,11 +293,19 @@ export default function SettingsTab({ settings, setSettings, showFeedback }: Set
             </>
           ) : (
             <>
-              <Save className="w-4 h-4" /> Save 
+              <Save className="w-4 h-4" /> Save
             </>
           )}
         </button>
       </div>
     </form>
+
+    {/* 3. Booking settings: separate form and save (admin-only KV key) */}
+    <BookingSettingsCard
+      bookingSettings={bookingSettings}
+      setBookingSettings={setBookingSettings}
+      showFeedback={showFeedback}
+    />
+    </div>
   );
 }

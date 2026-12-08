@@ -84,6 +84,21 @@ export type BookingChanges = Partial<
   >
 >;
 
+/** A reusable text the owner picks in the admin action form (placeholders: see lib/bookings/suggest.ts). */
+export type MessageTemplate = { id: string; title: string; body: string };
+
+/** Admin-only booking settings (KV key `booking_settings`; never sent to public pages). */
+export type BookingSettings = {
+  /** Suggested price on confirm: adults × adultCents + children × childCents. null = not set. */
+  pricing?: { currency: Currency; adultCents: number | null; childCents: number | null };
+  /** Confirm / reschedule message to the customer. */
+  messageTemplates?: MessageTemplate[];
+  /** Decline / cancel reason. */
+  reasonTemplates?: MessageTemplate[];
+  /** A message template pre-filled when confirming a booking without a message. */
+  defaultMessageTemplateId?: string;
+};
+
 export type BookingEvent = {
   id: number;
   bookingId: string;

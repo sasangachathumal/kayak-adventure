@@ -1,11 +1,14 @@
 import { getEnv } from './cf';
 import type { GalleryItem, Testimonial, FAQItem, SiteSettings } from './types';
+import type { BookingSettings } from './bookings/types';
 
 const GALLERY_KEY = 'gallery';
 const FEATURED_GALLERY_KEY = 'featured_gallery';
 const TESTIMONIALS_KEY = 'testimonials';
 const FAQS_KEY = 'faqs';
 const SETTINGS_KEY = 'settings';
+// Admin-only (prices, message templates). Never read by public pages.
+const BOOKING_SETTINGS_KEY = 'booking_settings';
 
 export const DEFAULT_FAQS: FAQItem[] = [
   {
@@ -124,6 +127,11 @@ export async function getSiteSettings(): Promise<SiteSettings> {
   return settings ? { ...DEFAULT_SETTINGS, ...settings } : DEFAULT_SETTINGS;
 }
 
+/** Admin page only. Never saved or KV error → {} (no prices, no templates). */
+export async function getBookingSettings(): Promise<BookingSettings> {
+  return (await readOrNull<BookingSettings>(BOOKING_SETTINGS_KEY)) ?? {};
+}
+
 // ---- strict reads for admin writes (read-modify-write) ----
 // These throw on a KV error so a failed read can never be mistaken for an empty
 // list and written back over the real data.
@@ -169,6 +177,10 @@ export async function saveFAQs(list: FAQItem[]): Promise<void> {
 
 export async function saveSiteSettings(settings: SiteSettings): Promise<void> {
   await write(SETTINGS_KEY, settings);
+}
+
+export async function saveBookingSettings(settings: BookingSettings): Promise<void> {
+  await write(BOOKING_SETTINGS_KEY, settings);
 }
 
 export function getContactLinks(settings?: Partial<SiteSettings>) {

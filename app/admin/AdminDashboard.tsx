@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
 import type { GalleryItem, Testimonial, FAQItem, SiteSettings } from '@/lib/types';
+import type { BookingSettings } from '@/lib/bookings/types';
 import AdminHeader from './_components/AdminHeader';
 import { AdminMobileNav, type AdminTab } from './_components/AdminTabs';
 import GalleryTab from './_components/GalleryTab';
@@ -23,6 +24,8 @@ interface AdminDashboardProps {
   testimonialsSaved: boolean;
   faqs: FAQItem[];
   settings: SiteSettings;
+  /** Admin-only: suggested prices and message templates */
+  bookingSettings: BookingSettings;
 }
 
 export default function AdminDashboard({
@@ -32,6 +35,7 @@ export default function AdminDashboard({
   testimonialsSaved: initialTestimonialsSaved,
   faqs: initialFaqs,
   settings: initialSettings,
+  bookingSettings: initialBookingSettings,
   pendingBookings: initialPendingBookings,
   openBookingId,
 }: AdminDashboardProps) {
@@ -48,6 +52,7 @@ export default function AdminDashboard({
   if (!testimonialsSaved && testimonialsList.length > 0) setTestimonialsSaved(true);
   const [faqsList, setFaqsList] = React.useState<FAQItem[]>(initialFaqs);
   const [settings, setSettings] = React.useState<SiteSettings>(initialSettings);
+  const [bookingSettings, setBookingSettings] = React.useState<BookingSettings>(initialBookingSettings);
 
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
 
@@ -124,6 +129,8 @@ export default function AdminDashboard({
             <SettingsTab
               settings={settings}
               setSettings={setSettings}
+              bookingSettings={bookingSettings}
+              setBookingSettings={setBookingSettings}
               showFeedback={showFeedback}
             />
           )}

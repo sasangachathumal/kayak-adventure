@@ -1,9 +1,9 @@
 'use client';
 
 import * as React from 'react';
-import { Image as ImageIcon, MessageSquare, HelpCircle, Settings as SettingsIcon } from 'lucide-react';
+import { CalendarCheck, Image as ImageIcon, MessageSquare, HelpCircle, Settings as SettingsIcon } from 'lucide-react';
 
-export type AdminTab = 'gallery' | 'testimonials' | 'faqs' | 'settings';
+export type AdminTab = 'bookings' | 'gallery' | 'testimonials' | 'faqs' | 'settings';
 
 export const ADMIN_TABS: {
   key: AdminTab;
@@ -11,6 +11,7 @@ export const ADMIN_TABS: {
   mobileLabel: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
+  { key: 'bookings', label: 'Bookings', mobileLabel: 'Bookings', icon: CalendarCheck },
   { key: 'gallery', label: 'Gallery', mobileLabel: 'Gallery', icon: ImageIcon },
   { key: 'testimonials', label: 'Testimonials', mobileLabel: 'Reviews', icon: MessageSquare },
   { key: 'faqs', label: 'FAQs', mobileLabel: 'FAQs', icon: HelpCircle },
@@ -20,15 +21,32 @@ export const ADMIN_TABS: {
 interface TabsProps {
   activeTab: AdminTab;
   onTabChange: (tab: AdminTab) => void;
+  /** Small count shown on a tab, e.g. pending bookings. Hidden when 0. */
+  badges?: Partial<Record<AdminTab, number>>;
 }
 
-export function AdminDesktopTabs({ activeTab, onTabChange }: TabsProps) {
-  const tabRefs = React.useRef<Record<AdminTab, HTMLButtonElement | null>>({
-    gallery: null,
-    testimonials: null,
-    faqs: null,
-    settings: null,
-  });
+const emptyRefs = (): Record<AdminTab, HTMLButtonElement | null> => ({
+  bookings: null,
+  gallery: null,
+  testimonials: null,
+  faqs: null,
+  settings: null,
+});
+
+function TabBadge({ count, className = '' }: { count?: number; className?: string }) {
+  if (!count) return null;
+  return (
+    <span
+      aria-label={`${count} pending`}
+      className={`inline-flex items-center justify-center min-w-4.5 h-4.5 px-1 rounded-full bg-amber-500 text-white text-[10px] font-bold leading-none ${className}`}
+    >
+      {count > 99 ? '99+' : count}
+    </span>
+  );
+}
+
+export function AdminDesktopTabs({ activeTab, onTabChange, badges }: TabsProps) {
+  const tabRefs = React.useRef<Record<AdminTab, HTMLButtonElement | null>>(emptyRefs());
 
   const [indicator, setIndicator] = React.useState<{ left: number; width: number } | null>(null);
 
@@ -79,6 +97,7 @@ export function AdminDesktopTabs({ activeTab, onTabChange }: TabsProps) {
               }`}
             />
             <span>{label}</span>
+            <TabBadge count={badges?.[key]} />
           </button>
         );
       })}
@@ -86,13 +105,8 @@ export function AdminDesktopTabs({ activeTab, onTabChange }: TabsProps) {
   );
 }
 
-export function AdminMobileNav({ activeTab, onTabChange }: TabsProps) {
-  const tabRefs = React.useRef<Record<AdminTab, HTMLButtonElement | null>>({
-    gallery: null,
-    testimonials: null,
-    faqs: null,
-    settings: null,
-  });
+export function AdminMobileNav({ activeTab, onTabChange, badges }: TabsProps) {
+  const tabRefs = React.useRef<Record<AdminTab, HTMLButtonElement | null>>(emptyRefs());
 
   const [indicator, setIndicator] = React.useState<{ left: number; width: number } | null>(null);
 
@@ -118,7 +132,7 @@ export function AdminMobileNav({ activeTab, onTabChange }: TabsProps) {
       className="md:hidden fixed bottom-0 left-0 right-0 z-50 w-full bg-white/95 backdrop-blur-2xl shadow-[0_-4px_24px_rgba(0,0,0,0.06)] select-none pointer-events-auto"
     >
       <div className="max-w-lg mx-auto px-3 sm:px-6 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] relative">
-        <div className="grid grid-cols-4 gap-1.5 relative">
+        <div className="grid grid-cols-5 gap-1 relative">
           {indicator && (
             <div
               className="absolute top-0 bottom-0 rounded-full bg-brand shadow-xs transition-all duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] pointer-events-none"
@@ -140,7 +154,8 @@ export function AdminMobileNav({ activeTab, onTabChange }: TabsProps) {
                 onClick={() => onTabChange(key)}
                 className="relative z-10 flex flex-col items-center justify-center py-2 px-1 rounded-full cursor-pointer min-h-[48px] active:scale-95 touch-manipulation transition-transform duration-150"
               >
-                <div className="flex items-center justify-center">
+                <div className="relative flex items-center justify-center">
+                  <TabBadge count={badges?.[key]} className="absolute -top-1.5 -right-3" />
                   <Icon
                     className={`w-5 h-5 transition-all duration-200 ${
                       isActive ? 'scale-105 text-white' : 'text-zinc-500 hover:text-zinc-800'
@@ -163,11 +178,11 @@ export function AdminMobileNav({ activeTab, onTabChange }: TabsProps) {
   );
 }
 
-export default function AdminTabs({ activeTab, onTabChange }: TabsProps) {
+export default function AdminTabs({ activeTab, onTabChange, badges }: TabsProps) {
   return (
     <>
-      <AdminDesktopTabs activeTab={activeTab} onTabChange={onTabChange} />
-      <AdminMobileNav activeTab={activeTab} onTabChange={onTabChange} />
+      <AdminDesktopTabs activeTab={activeTab} onTabChange={onTabChange} badges={badges} />
+      <AdminMobileNav activeTab={activeTab} onTabChange={onTabChange} badges={badges} />
     </>
   );
 }

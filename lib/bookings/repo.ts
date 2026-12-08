@@ -4,6 +4,7 @@ import type {
   Booking,
   BookingAction,
   BookingActor,
+  BookingChanges,
   BookingEvent,
   BookingEventType,
   BookingStatus,
@@ -162,6 +163,62 @@ export async function listEvents(bookingId: string): Promise<BookingEvent[]> {
   return results.map(toEvent);
 }
 
+/** Admin list filters (docs/booking-feature.md §7). Dates compare as YYYY-MM-DD in Sri Lanka time. */
+export const BOOKING_FILTERS = ['pending', 'upcoming', 'past', 'all'] as const;
+export type BookingFilter = (typeof BOOKING_FILTERS)[number];
+
+const FILTER_SQL: Record<BookingFilter, { where: string; usesToday: boolean; order: string }> = {
+  // Waiting for the owner, soonest tour first
+  pending: { where: "status = 'pending'", usesToday: false, order: 'tour_date ASC, created_at ASC' },
+  // Confirmed and not yet past, soonest first
+  upcoming: {
+    where: "status = 'confirmed' AND tour_date >= ?",
+    usesToday: true,
+    order: 'tour_date ASC, confirmed_time ASC, created_at ASC',
+  },
+  // Any booking whose date has passed, latest first
+  past: { where: 'tour_date < ?', usesToday: true, order: 'tour_date DESC, created_at DESC' },
+  // Everything, newest request first
+  all: { where: '1 = 1', usesToday: false, order: 'created_at DESC' },
+};
+
+export const BOOKINGS_PAGE_SIZE = 20;
+
+/**
+ * One page of the admin list. `cursor` is the offset returned as `nextCursor` by the previous
+ * page (null when there are no more). `q` matches name, email or ref (case-insensitive).
+ */
+export async function listBookings(opts: {
+  filter: BookingFilter;
+  today: string;
+  q?: string;
+  cursor?: number;
+}): Promise<{ items: Booking[]; nextCursor: number | null }> {
+  const { where, usesToday, order } = FILTER_SQL[opts.filter];
+  const conditions = [where];
+  const values: unknown[] = usesToday ? [opts.today] : [];
+
+  const q = opts.q?.trim().slice(0, 100);
+  if (q) {
+    // Escape LIKE wildcards so a search for "50%" means the literal text
+    const pattern = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    conditions.push("(name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\' OR ref LIKE ? ESCAPE '\\')");
+    values.push(pattern, pattern, pattern);
+  }
+
+  const offset = Math.max(0, opts.cursor ?? 0);
+  const { results } = await (await db())
+    .prepare(`SELECT * FROM bookings WHERE ${conditions.join(' AND ')} ORDER BY ${order} LIMIT ? OFFSET ?`)
+    .bind(...values, BOOKINGS_PAGE_SIZE + 1, offset)
+    .all<BookingRow>();
+
+  const hasMore = results.length > BOOKINGS_PAGE_SIZE;
+  return {
+    items: results.slice(0, BOOKINGS_PAGE_SIZE).map(toBooking),
+    nextCursor: hasMore ? offset + BOOKINGS_PAGE_SIZE : null,
+  };
+}
+
 export async function countPending(): Promise<number> {
   const row = await (await db())
     .prepare("SELECT COUNT(*) AS n FROM bookings WHERE status = 'pending'")
@@ -219,14 +276,6 @@ export async function createBooking(input: NewBooking, manageTokenHash: string):
     }
   }
 }
-
-/** Fields an action may set besides the status. */
-export type BookingChanges = Partial<
-  Pick<
-    Booking,
-    'tourDate' | 'confirmedTime' | 'durationMinutes' | 'priceAmountCents' | 'priceCurrency' | 'ownerMessage' | 'rescheduled'
-  >
->;
 
 const CHANGE_COLUMNS: Record<keyof BookingChanges, string> = {
   tourDate: 'tour_date',

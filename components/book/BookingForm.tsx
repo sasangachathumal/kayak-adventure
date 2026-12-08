@@ -11,6 +11,7 @@ import { getContactLinks } from "@/lib/content";
 import { COUNTRIES } from "@/lib/countries";
 import type { SiteSettings } from "@/lib/types";
 import { TIME_WINDOWS, TIME_WINDOW_LABELS, type TimeWindow } from "@/lib/bookings/types";
+import { formatTourDate, guestsLabel } from "@/lib/bookings/format";
 import {
   LARGE_GROUP_SIZE,
   MAX_PEOPLE,
@@ -79,21 +80,6 @@ const INITIAL: FormValues = {
 const FIELD_ORDER: BookingField[] = [
   "tourDate", "timeWindow", "adults", "children", "name", "email", "whatsapp", "phone", "contact", "country", "notes",
 ];
-
-function formatTourDate(date: string): string {
-  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", {
-    timeZone: "UTC",
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
-
-function guestsLabel(adults: number, children: number): string {
-  const a = `${adults} adult${adults === 1 ? "" : "s"}`;
-  return children > 0 ? `${a}, ${children} child${children === 1 ? "" : "ren"}` : a;
-}
 
 const inputClass =
   "w-full h-12 rounded-xl border border-zinc-200 bg-white px-4 font-sans text-[15px] text-zinc-800 placeholder:text-zinc-400 transition-colors focus:outline-none focus:border-brand focus:ring-3 focus:ring-brand/20 aria-invalid:border-red-400 aria-invalid:ring-red-400/15";

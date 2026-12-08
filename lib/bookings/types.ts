@@ -76,6 +76,14 @@ export type NewBooking = Pick<
   'tourDate' | 'timeWindow' | 'adults' | 'children' | 'name' | 'email' | 'whatsapp' | 'phone' | 'country' | 'notes'
 >;
 
+/** Fields an owner action may set besides the status (see repo.transition()). */
+export type BookingChanges = Partial<
+  Pick<
+    Booking,
+    'tourDate' | 'confirmedTime' | 'durationMinutes' | 'priceAmountCents' | 'priceCurrency' | 'ownerMessage' | 'rescheduled'
+  >
+>;
+
 export type BookingEvent = {
   id: number;
   bookingId: string;

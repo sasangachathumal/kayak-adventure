@@ -2,7 +2,7 @@
 
 The source of truth for the booking feature. Read this before working on bookings, and **update it whenever the implementation differs from it**; use the change log at the bottom.
 
-- **Status:** designed on 2026-12-03. Steps 1–3 built (staging, D1 groundwork, `/book` form). `/book` isn't linked from the site until step 7, and no emails are sent until step 5.
+- **Status:** designed on 2026-12-03. Steps 1–4 built (staging, D1 groundwork, `/book` form, admin Bookings tab). `/book` isn't linked from the site until step 7, and no emails are sent until step 5.
 - **Owner setup steps:** [booking-setup.md](booking-setup.md).
 
 ---
@@ -200,9 +200,19 @@ All responses are `{ ok: true, ... }` or `{ error: string }` with a status code,
 
 ### Admin (every handler calls `isAuthed()` first → `401`)
 
-- **`GET /api/admin/bookings?status=&from=&to=&q=&cursor=`** returns `{ ok, items, nextCursor, counts: { pending } }`.
+- **`GET /api/admin/bookings?filter=pending|upcoming|past|all&q=&cursor=`** returns `{ ok, items, nextCursor, counts: { pending } }`. Pages of 20; `cursor` is the offset returned as `nextCursor` (`null` = no more). `q` matches name, email or ref (case-insensitive; `%`/`_` are literal). Filters and order:
+  - `pending`: status pending, soonest tour date first;
+  - `upcoming`: confirmed with tour date ≥ today, soonest first;
+  - `past`: tour date < today (any status), latest first;
+  - `all`: newest request first.
 - **`GET /api/admin/bookings/<id>`** returns `{ ok, booking, events }`.
-- **`PATCH /api/admin/bookings/<id>`** takes `{ action, ...fields }`, where `action` is `confirm | decline | reschedule | cancel | complete | no_show | resend_email`. It returns `{ ok, booking }`, or `400` (validation), `404`, or `409` (stale status).
+- **`PATCH /api/admin/bookings/<id>`** takes `{ action, expectedStatus, ...fields }`, where `action` is `confirm | decline | reschedule | cancel | complete | no_show` (`resend_email` comes with emails in step 5). `expectedStatus` is the status the admin was showing; if it differs from the stored one, the answer is `409`. Fields:
+  - `confirm`: `confirmedTime` (HH:MM), `durationMinutes` (30–360 in steps of 30), `priceAmount` (major units, up to 2 decimals, e.g. `15000` or `45.50`), `priceCurrency`, optional `ownerMessage` (≤ 1000);
+  - `reschedule`: `tourDate` (today to 6 months ahead) plus the same fields as confirm (the form prefills the current values); sets `rescheduled`;
+  - `decline` / `cancel`: optional `reason` (≤ 500), stored in the event;
+  - `complete` / `no_show`: only from the tour date on (Sri Lanka time).
+
+  It returns `{ ok, booking }`, or `400` (validation, or action not available now), `404`, or `409` (stale status, from `expectedStatus` or the guarded update).
 - **`DELETE /api/admin/bookings/<id>`** returns `{ ok }`.
 
 ---
@@ -229,7 +239,8 @@ All responses are `{ ok: true, ... }` or `{ error: string }` with a status code,
 - Shows status and details, plus a **Cancel** button when `canCancel` is true. Otherwise it shows "contact us on WhatsApp".
 
 ### Admin: **Bookings** tab
-- **Filters:** a badge with the pending count. Chips for **Pending**, **Upcoming** (confirmed, date ≥ today), **Past** and **All**, plus search by name, email or ref.
+- **First tab, and the one `/admin` opens on** (owner's choice, 2026-12-08). The tab shows a badge with the pending count (desktop and mobile).
+- **Filters:** chips for **Pending** (default), **Upcoming**, **Past** and **All** (see the API above), plus search by name, email or ref, a Refresh button and **Load more**.
 - **Cards:** ref, status badge, date and window (or confirmed time), number of people, name, and country.
 - **Detail modal:**
   - all fields;
@@ -237,7 +248,8 @@ All responses are `{ ok: true, ... }` or `{ error: string }` with a status code,
   - **action forms** for the actions allowed in the current status; the confirm form is prefilled from Settings → `bookingDefaultMessage`;
   - a **history timeline** from `booking_events`, including email sent/failed with **Resend**;
   - **Delete**, with confirmation.
-- **Deep link:** `/admin?booking=<id>` opens that booking's modal, after login if needed. Owner emails use this link.
+- **Deep link:** `/admin?booking=<id>` opens that booking's modal, after login if needed (the login page's `?next=` only accepts `/admin` paths). Owner emails use this link.
+- **Tour length** is a dropdown in 30-minute steps (30 min – 6 h). **Mark completed / no-show** appear only from the tour date on.
 - Unlike the CMS tabs, the tab fetches its own data, because bookings are paged and queried rather than loaded as one list. `app/admin/page.tsx` only loads the pending count for the badge.
 
 ---
@@ -322,7 +334,7 @@ One commit per step. Each step runs typecheck and lint, plus `npx -y npm@10 ci -
 | 1 (built 2026-12-05) | Staging environment: `env.staging` (KV, R2, D1, rate limit) and the `pr-preview.yml` change. The D1 binding is declared in both environments; no code uses it yet. | The preview runs on the staging Worker; admin edits don't touch production |
 | 2 (built 2026-12-07) | D1 groundwork: binding, migration, `types.ts`, `repo.ts`, `transitions.ts`, CI migration steps | Migrations applied on staging; the site still works |
 | 3 (built 2026-12-08) | `/book` form, API, Turnstile, rate limit, success screen with WhatsApp handoff (no emails yet) | Submit valid and invalid requests; rate limit; the row appears in staging D1 |
-| 4 | Admin Bookings tab: list, detail, all actions, delete | Every action, including `409` on a stale status |
+| 4 (built 2026-12-08) | Admin Bookings tab: list, detail, all actions, delete | Every action, including `409` on a stale status |
 | 5 | Emails: customer and owner templates, resend | Real emails to a test address on staging |
 | 6 | Customer manage link: page and cancel; the link is added to the emails | Cancel before and after the 24 h cutoff |
 | 7 | Entry points: Book Now buttons, navbar, sitemap and robots, Settings default message, final docs | Full end-to-end flow on staging; production checked by the owner after merge |
@@ -378,6 +390,7 @@ Planned design:
 | 2026-12-03 | Initial design (Phase 1 + Phase 2 outline). |
 | 2026-12-05 | Step 1: staging environment added. The D1 binding is named `kayak_adventure_db` (matching the existing naming style) instead of `DB`. Resource IDs recorded in §3. Staging uses the same binding names as production. |
 | 2026-12-05 | Owner confirmed the defaults. D-A2 is now LKR by default, with USD/AUD/RUB selectable on confirm. D-A4 is now 6 months ahead. Reply-To and owner alerts use `hello@kayakadventure.lk`, forwarded via Email Routing. `SITE_URL` = `https://kayakadventure.lk`. Privacy note drafted. |
+| 2026-12-08 | Step 4: admin Bookings tab (`app/admin/_components/{BookingsTab,BookingCard,BookingDetailModal}.tsx`), `GET /api/admin/bookings`, `GET`/`PATCH`/`DELETE /api/admin/bookings/[id]`, `listBookings()` in the repo, `validateOwnerAction()`, `lib/bookings/{dates,format}.ts` (shared helpers; date maths moved out of `validation.ts`/`transitions.ts`), `BookingChanges` moved to `types.ts`. Owner's choices: Bookings is the first and default admin tab; filters Pending / Upcoming / Past / All; Completed / No-show only from the tour date; tour length dropdown in 30-minute steps. Differences from the design: the list takes `filter=` instead of `status=&from=&to=` (no date-range filter); paging is offset-based; PATCH takes `expectedStatus` for a clear `409`; reschedule requires time, length and price (prefilled); `resend_email` waits for step 5; the confirm message is not yet prefilled (Settings `bookingDefaultMessage` is step 7). The login page honours `?next=` (admin paths only) so the deep link survives login. |
 | 2026-12-08 | Step 3 tested on the staging preview by the owner (valid request saved to staging D1, validation messages, rate limit, WhatsApp handoff). Found while testing: staging secrets must be set with `wrangler versions secret put … --env staging`, followed by a preview re-run ([booking-setup.md B2](booking-setup.md#b2-staging-secrets)). |
 | 2026-12-08 | Step 3: `/book` page (`app/book/page.tsx`, `components/book/{BookPageHero,BookingForm}.tsx`), `POST /api/bookings`, `lib/bookings/{validation,tokens}.ts`, `lib/{turnstile,rate-limit,encoding,countries}.ts`. `BOOKING_RATE_LIMITER` (3 per IP per minute, owner's choice) and the `TURNSTILE_SITE_KEY` var added to both environments; `.dev.vars.example` has the Turnstile test keys. Owner's choices: phone/WhatsApp must include the country code (stored as E.164); time windows show names only. Decided in implementation: country is stored as the ISO code; a manage token is generated and hashed for every booking now, but only reaches the customer once emails exist (steps 5–6); `getContactLinks()` now also returns `waDigits` for the prefilled WhatsApp handoff. The login route uses the shared `lib/rate-limit.ts`, and `lib/auth.ts` uses `lib/encoding.ts`. |
 | 2026-12-07 | Step 2: `migrations/0001_bookings.sql`, `lib/bookings/{types,transitions,repo}.ts`, `kayak_adventure_db` in `CloudflareEnv`, and migration steps in `pr-preview.yml` (staging) and `deploy.yml` (production), both before the upload/deploy. Differences from the design: event `type`/`actor` are validated in code rather than with `CHECK` (§5); the guarded update's event insert uses `INSERT … SELECT … WHERE changes() = 1` in the same batch (verified locally: a stale update writes no event; deleting a booking cascades to its events); the paged list query (`GET /api/admin/bookings`) is left for step 4, where its filters are built; manage-token hashing (`tokens.ts`) comes with step 3, and `createBooking()` takes the hash as an argument. |

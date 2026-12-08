@@ -1,5 +1,17 @@
 import { isCountryCode } from '../countries';
-import { TIME_WINDOWS, type NewBooking, type TimeWindow } from './types';
+import { addMonths, colomboToday, isCalendarDate, isTime } from './dates';
+import { canOwnerApply } from './transitions';
+import {
+  BOOKING_ACTIONS,
+  CURRENCIES,
+  TIME_WINDOWS,
+  type Booking,
+  type BookingAction,
+  type BookingChanges,
+  type Currency,
+  type NewBooking,
+  type TimeWindow,
+} from './types';
 
 // Booking request validation (docs/booking-feature.md §2 D4, D-A3, D-A4). Pure: the /book form
 // runs the same checks as POST /api/bookings, so the messages match on both sides.
@@ -32,35 +44,10 @@ export type BookingValidationResult =
   | { ok: true; value: NewBooking }
   | { ok: false; errors: FieldErrors };
 
-// ---- Dates (Asia/Colombo, UTC+5:30, no daylight saving) ----
-
-// Same offset as TOUR_TIME_ZONE_OFFSET in transitions.ts (+05:30).
-const OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
-
-/** Today's date in Sri Lanka as YYYY-MM-DD. */
-export function colomboToday(now: number = Date.now()): string {
-  return new Date(now + OFFSET_MS).toISOString().slice(0, 10);
-}
-
-/** Adds calendar months to a YYYY-MM-DD date, clamping the day (e.g. 31 Aug + 6 → 28/29 Feb). */
-export function addMonths(date: string, months: number): string {
-  const [y, m, d] = date.split('-').map(Number);
-  const target = new Date(Date.UTC(y, m - 1 + months, 1));
-  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
-  target.setUTCDate(Math.min(d, lastDay));
-  return target.toISOString().slice(0, 10);
-}
-
 /** The bookable date range: today to 6 months ahead, in Sri Lanka time. */
 export function bookingDateRange(now: number = Date.now()): { min: string; max: string } {
   const min = colomboToday(now);
   return { min, max: addMonths(min, BOOKING_MONTHS_AHEAD) };
-}
-
-function isCalendarDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const d = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
 }
 
 // ---- Fields ----
@@ -165,4 +152,126 @@ export function validateBookingRequest(body: unknown, now: number = Date.now()):
       notes: notesRaw || null,
     },
   };
+}
+
+// ---- Owner actions (admin) ----
+
+/** Tour length choices: 30 min to 6 h in 30-minute steps. */
+export const DURATION_OPTIONS: readonly number[] = Array.from({ length: 12 }, (_, i) => (i + 1) * 30);
+export const OWNER_MESSAGE_MAX = 1000;
+export const REASON_MAX = 500;
+
+/**
+ * A price in major units ("15000", "45.50", "15,000") → minor units (cents). Up to 2 decimals.
+ * Returns null if it isn't a valid non-negative amount.
+ */
+export function parsePriceToCents(value: unknown): number | null {
+  const s = typeof value === 'number' ? String(value) : typeof value === 'string' ? value.trim().replace(/,/g, '') : '';
+  if (!/^\d{1,9}(\.\d{1,2})?$/.test(s)) return null;
+  const [whole, frac = ''] = s.split('.');
+  return Number(whole) * 100 + Number(frac.padEnd(2, '0'));
+}
+
+export type OwnerActionResult =
+  | { ok: true; action: BookingAction; changes: BookingChanges; eventData: Record<string, unknown> | null }
+  | { ok: false; error: string };
+
+function optionalText(value: unknown, max: number, label: string): { ok: true; value: string | null } | { ok: false; error: string } {
+  const text = typeof value === 'string' ? value.replace(CONTROL_CHARS, '').trim() : '';
+  if (text.length > max) return { ok: false, error: `Please keep the ${label} under ${max} characters.` };
+  return { ok: true, value: text || null };
+}
+
+/** Start time, tour length and price: required for confirm and reschedule. */
+function tourDetails(input: Record<string, unknown>):
+  | { ok: true; time: string; duration: number; cents: number; currency: Currency }
+  | { ok: false; error: string } {
+  const time = str(input.confirmedTime);
+  if (!isTime(time)) return { ok: false, error: 'Please enter a start time (HH:MM).' };
+  const duration = int(input.durationMinutes);
+  if (duration === null || !DURATION_OPTIONS.includes(duration)) return { ok: false, error: 'Please choose a tour length.' };
+  const cents = parsePriceToCents(input.priceAmount);
+  if (cents === null) return { ok: false, error: 'Please enter a valid price, e.g. 15000 or 45.50.' };
+  const currency = str(input.priceCurrency) as Currency;
+  if (!CURRENCIES.includes(currency)) return { ok: false, error: 'Please choose a currency.' };
+  return { ok: true, time, duration, cents, currency };
+}
+
+/**
+ * Validates an owner action on `booking` (PATCH /api/admin/bookings/<id>), including whether
+ * it's allowed right now. Returns the column changes and the history event data.
+ */
+export function validateOwnerAction(
+  body: unknown,
+  booking: Pick<Booking, 'status' | 'tourDate' | 'confirmedTime'>,
+  now: number = Date.now(),
+): OwnerActionResult {
+  const input = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  const action = str(input.action) as BookingAction;
+  if (!BOOKING_ACTIONS.includes(action)) return { ok: false, error: 'Unknown action.' };
+  if (!canOwnerApply(action, booking, now)) {
+    return { ok: false, error: 'That action isn’t available for this booking right now.' };
+  }
+
+  switch (action) {
+    case 'confirm': {
+      const d = tourDetails(input);
+      if (!d.ok) return d;
+      const msg = optionalText(input.ownerMessage, OWNER_MESSAGE_MAX, 'message');
+      if (!msg.ok) return msg;
+      return {
+        ok: true,
+        action,
+        changes: {
+          confirmedTime: d.time,
+          durationMinutes: d.duration,
+          priceAmountCents: d.cents,
+          priceCurrency: d.currency,
+          ownerMessage: msg.value,
+        },
+        eventData: { time: d.time, durationMinutes: d.duration, priceAmountCents: d.cents, priceCurrency: d.currency },
+      };
+    }
+
+    case 'reschedule': {
+      const tourDate = str(input.tourDate);
+      const range = bookingDateRange(now);
+      if (!isCalendarDate(tourDate)) return { ok: false, error: 'Please choose a valid date.' };
+      if (tourDate < range.min || tourDate > range.max) {
+        return { ok: false, error: `Please choose a date from today to ${BOOKING_MONTHS_AHEAD} months ahead.` };
+      }
+      const d = tourDetails(input);
+      if (!d.ok) return d;
+      const msg = optionalText(input.ownerMessage, OWNER_MESSAGE_MAX, 'message');
+      if (!msg.ok) return msg;
+      return {
+        ok: true,
+        action,
+        changes: {
+          tourDate,
+          confirmedTime: d.time,
+          durationMinutes: d.duration,
+          priceAmountCents: d.cents,
+          priceCurrency: d.currency,
+          ownerMessage: msg.value,
+          rescheduled: true,
+        },
+        eventData: {
+          from: { date: booking.tourDate, time: booking.confirmedTime },
+          to: { date: tourDate, time: d.time },
+        },
+      };
+    }
+
+    case 'decline':
+    case 'cancel': {
+      const reason = optionalText(input.reason, REASON_MAX, 'reason');
+      if (!reason.ok) return reason;
+      return { ok: true, action, changes: {}, eventData: reason.value ? { reason: reason.value } : null };
+    }
+
+    case 'complete':
+    case 'no_show':
+      return { ok: true, action, changes: {}, eventData: null };
+  }
 }

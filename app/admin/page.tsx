@@ -7,22 +7,37 @@ import {
   getFAQs,
   getSiteSettings,
 } from '@/lib/content';
+import { countPending } from '@/lib/bookings/repo';
 import AdminDashboard from './AdminDashboard';
 
 export const dynamic = 'force-dynamic';
 
-export default async function AdminPage() {
+type Props = { searchParams: Promise<{ booking?: string | string[] }> };
+
+// Booking ids are UUIDs; anything else in ?booking= is ignored.
+const BOOKING_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export default async function AdminPage({ searchParams }: Props) {
+  const { booking } = await searchParams;
+  const bookingId = typeof booking === 'string' && BOOKING_ID.test(booking) ? booking : null;
+
   const authed = await isAuthed();
   if (!authed) {
-    redirect('/admin/login');
+    // Keep the deep link (/admin?booking=<id>, used in owner emails) through the login.
+    redirect(bookingId ? `/admin/login?next=${encodeURIComponent(`/admin?booking=${bookingId}`)}` : '/admin/login');
   }
 
-  const [gallery, featuredGallery, testimonials, faqs, settings] = await Promise.all([
+  const [gallery, featuredGallery, testimonials, faqs, settings, pendingBookings] = await Promise.all([
     getGallery(),
     getFeaturedGallery(),
     getTestimonialsForSite(), // null = never saved (or KV error): the site shows built-in reviews
     getFAQs(),
     getSiteSettings(),
+    // Only the badge count; the Bookings tab loads its own data.
+    countPending().catch((err: unknown) => {
+      console.error('Admin: could not count pending bookings', err);
+      return 0;
+    }),
   ]);
 
   return (
@@ -33,6 +48,8 @@ export default async function AdminPage() {
       testimonialsSaved={testimonials !== null}
       faqs={faqs}
       settings={settings}
+      pendingBookings={pendingBookings}
+      openBookingId={bookingId}
     />
   );
 }

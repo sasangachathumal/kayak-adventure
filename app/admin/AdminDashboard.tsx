@@ -9,8 +9,13 @@ import GalleryTab from './_components/GalleryTab';
 import TestimonialsTab from './_components/TestimonialsTab';
 import FAQsTab from './_components/FAQsTab';
 import SettingsTab from './_components/SettingsTab';
+import BookingsTab from './_components/BookingsTab';
 
 interface AdminDashboardProps {
+  /** Pending bookings, for the tab badge */
+  pendingBookings: number;
+  /** From /admin?booking=<id> (owner email link): open this booking's details */
+  openBookingId: string | null;
   gallery: GalleryItem[];
   featuredGallery: GalleryItem[];
   testimonials: Testimonial[];
@@ -27,8 +32,12 @@ export default function AdminDashboard({
   testimonialsSaved: initialTestimonialsSaved,
   faqs: initialFaqs,
   settings: initialSettings,
+  pendingBookings: initialPendingBookings,
+  openBookingId,
 }: AdminDashboardProps) {
-  const [tab, setTab] = React.useState<AdminTab>('gallery');
+  const [tab, setTab] = React.useState<AdminTab>('bookings');
+  const [pendingBookings, setPendingBookings] = React.useState(initialPendingBookings);
+  const badges = { bookings: pendingBookings };
 
   const [galleryList, setGalleryList] = React.useState<GalleryItem[]>(initialGallery);
   const [featuredGalleryList, setFeaturedGalleryList] = React.useState<GalleryItem[]>(initialFeaturedGallery);
@@ -63,6 +72,7 @@ export default function AdminDashboard({
         activeTab={tab}
         onTabChange={setTab}
         onLogout={handleLogout}
+        badges={badges}
       />
 
       <main className="max-w-[1440px] mx-auto px-4 sm:px-8 md:px-16 py-6 sm:py-8">
@@ -75,6 +85,13 @@ export default function AdminDashboard({
 
         {/* Animated Tab content */}
         <div key={tab} className="animate-in fade-in-50 slide-in-from-bottom-2 duration-300 ease-out">
+          {tab === 'bookings' && (
+            <BookingsTab
+              showFeedback={showFeedback}
+              onPendingCount={setPendingBookings}
+              openBookingId={openBookingId}
+            />
+          )}
           {tab === 'gallery' && (
             <GalleryTab
               galleryList={galleryList}
@@ -114,7 +131,7 @@ export default function AdminDashboard({
       </main>
 
       {/* Mobile Bottom Navigation Bar */}
-      <AdminMobileNav activeTab={tab} onTabChange={setTab} />
+      <AdminMobileNav activeTab={tab} onTabChange={setTab} badges={badges} />
 
       {/* Feedback toast */}
       {feedback && (

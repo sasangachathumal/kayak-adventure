@@ -127,9 +127,11 @@ R2 object keys:
 | `/api/admin/testimonials` | `POST` (multipart) · `PUT` (multipart or JSON) · `DELETE` · `PATCH` | [testimonials/route.ts](../app/api/admin/testimonials/route.ts) |
 | `/api/admin/faqs` | `POST` · `PUT` · `DELETE` · `PATCH` (JSON) | [faqs/route.ts](../app/api/admin/faqs/route.ts) |
 | `/api/admin/settings` | `GET` · `PUT` | [settings/route.ts](../app/api/admin/settings/route.ts) |
+| `/api/admin/bookings` | `GET ?filter=&q=&cursor=` | [bookings/route.ts](../app/api/admin/bookings/route.ts) (D1, see [booking-feature.md §6](booking-feature.md#6-api-contracts)) |
+| `/api/admin/bookings/<id>` | `GET` · `PATCH { action, expectedStatus, … }` · `DELETE` | [bookings/[id]/route.ts](../app/api/admin/bookings/[id]/route.ts) |
 | `/api/media/<r2-key>` | `GET` (public) | [media/[...key]/route.ts](../app/api/media/[...key]/route.ts) |
 
-Shared conventions for the admin routes:
+Shared conventions for the CMS routes (the bookings routes use D1 and their own contract, documented in [booking-feature.md](booking-feature.md)):
 
 - `POST` creates, `PUT` updates the item with the given `id` (only the fields sent), `DELETE` takes `{ id }`, and `PATCH` reorders using `{ orderedIds }` (IDs not listed keep their order at the end).
 - Every change reads the whole list from KV (strict read), modifies it, and writes the whole list back.
@@ -155,10 +157,11 @@ Every response has `X-Content-Type-Options: nosniff`. A stored type outside the 
 
 ## Admin UI
 
-- [app/admin/login/page.tsx](../app/admin/login/page.tsx): password form. On success it reloads to `/admin`.
-- [app/admin/page.tsx](../app/admin/page.tsx): Server Component and auth gate (`force-dynamic`). It redirects to the login page when the session is invalid, and loads all five collections in parallel.
+- [app/admin/login/page.tsx](../app/admin/login/page.tsx): password form. On success it goes to `?next=` when that is an `/admin` path (e.g. `/admin?booking=<id>`), otherwise to `/admin`.
+- [app/admin/page.tsx](../app/admin/page.tsx): Server Component and auth gate (`force-dynamic`). It redirects to the login page when the session is invalid (keeping a `?booking=<id>` deep link as `?next=`), loads all five collections in parallel, and counts pending bookings for the tab badge.
 - [app/admin/AdminDashboard.tsx](../app/admin/AdminDashboard.tsx): client component that holds all list state and the success/error toast. Changes appear immediately and are saved in the background.
 - Tabs in [app/admin/_components/](../app/admin/_components/):
+  - **Bookings** (`BookingsTab`, `BookingCard`, `BookingDetailModal`): the first tab and the one `/admin` opens on, with a pending-count badge. Filters Pending / Upcoming / Past / All, search, load more; the detail modal has contact buttons, the actions allowed now (confirm, decline, reschedule, cancel, completed, no-show), history and delete. Unlike the CMS tabs it loads its own data from D1 and isn't optimistic: it reloads after each action. See [booking-feature.md §7](booking-feature.md#7-ui-flows).
   - **Gallery** (`GalleryTab`): switch between main and featured galleries, search and filter, edit alt/span/hidden, delete, reorder. Uploads go through `GalleryUploadCard`, which queues several files and uploads them **one at a time**, watermarking images first.
   - **Testimonials** (`TestimonialsTab`, `TestimonialForm`, `EditTestimonialModal`): add or edit with rating, platform and avatar; hide; reorder; delete. Shows an amber "hidden on the website" notice (`SiteHiddenNotice`) when a saved list has no visible reviews.
   - **FAQs** (`FAQsTab`, `EditFAQModal`): add, edit, hide, reorder, delete. Shows the same notice when no FAQ is visible.

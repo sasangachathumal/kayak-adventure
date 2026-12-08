@@ -63,7 +63,14 @@ export function AdminDesktopTabs({ activeTab, onTabChange, badges }: TabsProps) 
   React.useEffect(() => {
     updateIndicator();
     window.addEventListener('resize', updateIndicator);
-    return () => window.removeEventListener('resize', updateIndicator);
+    // Re-measure when any tab changes size (e.g. the Bookings badge appears or disappears),
+    // since that moves the active tab or changes its width.
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => updateIndicator()) : null;
+    for (const el of Object.values(tabRefs.current)) if (el && observer) observer.observe(el);
+    return () => {
+      window.removeEventListener('resize', updateIndicator);
+      observer?.disconnect();
+    };
   }, [updateIndicator]);
 
   return (

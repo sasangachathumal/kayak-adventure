@@ -190,7 +190,7 @@ All responses are `{ ok: true, ... }` or `{ error: string }` with a status code,
     "turnstileToken": "..."
   }
   ```
-- **Response:** `{ ok: true, ref }`. The manage link is only emailed; it isn't returned, so an intercepted response doesn't reveal it.
+- **Response:** `{ ok: true, ref }`. **From step 6:** `{ ok: true, ref, manageUrl }`, so the success screen can show the manage link (owner's choice, 2026-12-08), in addition to the email. Trade-off accepted: anyone who sees that screen or response gets the link.
 - **Errors:** `429` (rate limit, `Retry-After: 60`); `400` `{ error, fields: { turnstile: true } }` (security check failed); `400` `{ error, fields }` with a message per field (validation, same messages as the form); `500` (save failed).
 - **Rate limit:** 3 requests per IP per 60 s (`BOOKING_RATE_LIMITER`, namespaces `1002` production / `2002` staging). Fails open, like the login limiter; Turnstile still applies.
 
@@ -203,7 +203,7 @@ All responses are `{ ok: true, ... }` or `{ error: string }` with a status code,
 - **`GET /api/admin/bookings?filter=pending|upcoming|past|all&q=&cursor=`** returns `{ ok, items, nextCursor, counts: { pending } }`. Pages of 20; `cursor` is the offset returned as `nextCursor` (`null` = no more). `q` matches name, email or ref (case-insensitive; `%`/`_` are literal). Filters and order:
   - `pending`: status pending, soonest tour date first;
   - `upcoming`: confirmed with tour date ≥ today, soonest first;
-  - `past`: tour date < today (any status), latest first;
+  - `past`: tour date < today (any status), or marked completed / no-show (which can be today), latest first;
   - `all`: newest request first.
 - **`GET /api/admin/bookings/<id>`** returns `{ ok, booking, events }`.
 - **`PATCH /api/admin/bookings/<id>`** takes `{ action, expectedStatus, ...fields }`, where `action` is `confirm | decline | reschedule | cancel | complete | no_show` (`resend_email` comes with emails in step 5). `expectedStatus` is the status the admin was showing; if it differs from the stored one, the answer is `409`. Fields:
@@ -232,7 +232,8 @@ All responses are `{ ok: true, ... }` or `{ error: string }` with a status code,
 - **Success screen** shows:
   - the booking reference;
   - "We'll confirm by email";
-  - a **WhatsApp handoff** button: `getContactLinks(settings)` with a prefilled message containing the ref, date, window and number of people.
+  - a **WhatsApp handoff** button: `getContactLinks(settings)` with a prefilled message containing the ref, date, window and number of people;
+  - **from step 6:** "Save this link to check or cancel your booking" with the manage link and a copy button.
 
 ### `/booking/<token>` (customer manage page)
 - `noindex` metadata, `Referrer-Policy: no-referrer`, and disallowed in `robots.ts`.
@@ -336,7 +337,7 @@ One commit per step. Each step runs typecheck and lint, plus `npx -y npm@10 ci -
 | 3 (built 2026-12-08) | `/book` form, API, Turnstile, rate limit, success screen with WhatsApp handoff (no emails yet) | Submit valid and invalid requests; rate limit; the row appears in staging D1 |
 | 4 (built 2026-12-08) | Admin Bookings tab: list, detail, all actions, delete | Every action, including `409` on a stale status |
 | 5 | Emails: customer and owner templates, resend | Real emails to a test address on staging |
-| 6 | Customer manage link: page and cancel; the link is added to the emails | Cancel before and after the 24 h cutoff |
+| 6 | Customer manage link: page and cancel; the link is added to the emails and shown on the `/book` success screen (with copy button) | Cancel before and after the 24 h cutoff |
 | 7 | Entry points: Book Now buttons, navbar, sitemap and robots, Settings default message, final docs | Full end-to-end flow on staging; production checked by the owner after merge |
 
 ---
@@ -390,6 +391,7 @@ Planned design:
 | 2026-12-03 | Initial design (Phase 1 + Phase 2 outline). |
 | 2026-12-05 | Step 1: staging environment added. The D1 binding is named `kayak_adventure_db` (matching the existing naming style) instead of `DB`. Resource IDs recorded in §3. Staging uses the same binding names as production. |
 | 2026-12-05 | Owner confirmed the defaults. D-A2 is now LKR by default, with USD/AUD/RUB selectable on confirm. D-A4 is now 6 months ahead. Reply-To and owner alerts use `hello@kayakadventure.lk`, forwarded via Email Routing. `SITE_URL` = `https://kayakadventure.lk`. Privacy note drafted. |
+| 2026-12-08 | Step 4 testing fixes: the **Past** filter now also includes completed / no-show bookings (a tour completed today was missing until the next day); the admin tab highlight re-measures when the pending badge appears or disappears. Owner's choice for step 6: the manage link is also shown on the `/book` success screen (`POST /api/bookings` will return `manageUrl`), not only emailed. |
 | 2026-12-08 | Step 4: admin Bookings tab (`app/admin/_components/{BookingsTab,BookingCard,BookingDetailModal}.tsx`), `GET /api/admin/bookings`, `GET`/`PATCH`/`DELETE /api/admin/bookings/[id]`, `listBookings()` in the repo, `validateOwnerAction()`, `lib/bookings/{dates,format}.ts` (shared helpers; date maths moved out of `validation.ts`/`transitions.ts`), `BookingChanges` moved to `types.ts`. Owner's choices: Bookings is the first and default admin tab; filters Pending / Upcoming / Past / All; Completed / No-show only from the tour date; tour length dropdown in 30-minute steps. Differences from the design: the list takes `filter=` instead of `status=&from=&to=` (no date-range filter); paging is offset-based; PATCH takes `expectedStatus` for a clear `409`; reschedule requires time, length and price (prefilled); `resend_email` waits for step 5; the confirm message is not yet prefilled (Settings `bookingDefaultMessage` is step 7). The login page honours `?next=` (admin paths only) so the deep link survives login. |
 | 2026-12-08 | Step 3 tested on the staging preview by the owner (valid request saved to staging D1, validation messages, rate limit, WhatsApp handoff). Found while testing: staging secrets must be set with `wrangler versions secret put … --env staging`, followed by a preview re-run ([booking-setup.md B2](booking-setup.md#b2-staging-secrets)). |
 | 2026-12-08 | Step 3: `/book` page (`app/book/page.tsx`, `components/book/{BookPageHero,BookingForm}.tsx`), `POST /api/bookings`, `lib/bookings/{validation,tokens}.ts`, `lib/{turnstile,rate-limit,encoding,countries}.ts`. `BOOKING_RATE_LIMITER` (3 per IP per minute, owner's choice) and the `TURNSTILE_SITE_KEY` var added to both environments; `.dev.vars.example` has the Turnstile test keys. Owner's choices: phone/WhatsApp must include the country code (stored as E.164); time windows show names only. Decided in implementation: country is stored as the ISO code; a manage token is generated and hashed for every booking now, but only reaches the customer once emails exist (steps 5–6); `getContactLinks()` now also returns `waDigits` for the prefilled WhatsApp handoff. The login route uses the shared `lib/rate-limit.ts`, and `lib/auth.ts` uses `lib/encoding.ts`. |

@@ -176,8 +176,12 @@ const FILTER_SQL: Record<BookingFilter, { where: string; usesToday: boolean; ord
     usesToday: true,
     order: 'tour_date ASC, confirmed_time ASC, created_at ASC',
   },
-  // Any booking whose date has passed, latest first
-  past: { where: 'tour_date < ?', usesToday: true, order: 'tour_date DESC, created_at DESC' },
+  // Date passed, or already finished (completed / no-show, which can be today), latest first
+  past: {
+    where: "(tour_date < ? OR status IN ('completed', 'no_show'))",
+    usesToday: true,
+    order: 'tour_date DESC, created_at DESC',
+  },
   // Everything, newest request first
   all: { where: '1 = 1', usesToday: false, order: 'created_at DESC' },
 };

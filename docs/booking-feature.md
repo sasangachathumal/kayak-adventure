@@ -2,7 +2,7 @@
 
 The source of truth for the booking feature. Read this before working on bookings, and **update it whenever the implementation differs from it**; use the change log at the bottom.
 
-- **Status:** designed on 2026-12-03. Steps 1–4 built (staging, D1 groundwork, `/book` form, admin Bookings tab). `/book` isn't linked from the site until step 7, and no emails are sent until step 5.
+- **Status:** designed on 2026-12-03. Steps 1–4 built (staging, D1 groundwork, `/book` form, admin Bookings tab), plus the step 7 entry points (Book Now buttons, navbar, footer, Contact page, sitemap), which were brought forward. No emails are sent until step 5.
 - **Owner setup steps:** [booking-setup.md](booking-setup.md).
 
 ---
@@ -314,8 +314,10 @@ Shared modules are **pure** and safe to use on the client; server modules carry 
   Then run `npx wrangler types`.
 - `lib/types.ts` (`CloudflareEnv` with the new bindings and vars; `SiteSettings.bookingDefaultMessage`). Also [lib/settings-input.ts](../lib/settings-input.ts) (whitelist the new field) and `SettingsTab` (the field).
 - `app/admin/AdminDashboard.tsx`, `AdminTabs` (new tab and badge), `app/admin/page.tsx` (pending count).
-- `components/landing/Hero.tsx` and `components/shared/CTA.tsx`: **Book Now** goes to `/book` as the main button, with WhatsApp as a secondary option. `Navbar`/`NavbarOverlay`: add a Book link.
-- `app/sitemap.ts` (`/book`), `app/robots.ts` (disallow `/booking/`).
+- `components/landing/Hero.tsx` and `components/shared/CTA.tsx`: **Book Now** goes to `/book` as the main button, with a secondary WhatsApp **Contact Us** button beside it (built early, see §11).
+- `components/shared/Navbar.tsx`: a **Book Now** pill in the header bar (desktop and mobile, next to the menu button; shows "Book" below 400 px wide, hidden below 360 px and on `/book` itself), and **Book a Tour** in the full-screen menu. `/book` added to the dark-hero pages, so the logo starts white there (built early).
+- `components/shared/Footer.tsx` (Book Now button in the contact column) and `components/contact/ContactDetails.tsx` (**Book Online** card first in the channels list) (built early).
+- `app/sitemap.ts` (`/book`, built early), `app/robots.ts` (disallow `/booking/`, step 6).
 - `app/api/admin/login/route.ts`: use `lib/rate-limit.ts`.
 - `.github/workflows/pr-preview.yml`: staging migrations, `--env staging` upload, and the new preview URL pattern. `.github/workflows/deploy.yml`: production migrations before deploy.
 - `.dev.vars.example`: Turnstile test keys and the booking vars.
@@ -338,7 +340,8 @@ One commit per step. Each step runs typecheck and lint, plus `npx -y npm@10 ci -
 | 4 (built 2026-12-08) | Admin Bookings tab: list, detail, all actions, delete | Every action, including `409` on a stale status |
 | 5 | Emails: customer and owner templates, resend | Real emails to a test address on staging |
 | 6 | Customer manage link: page and cancel; the link is added to the emails and shown on the `/book` success screen (with copy button) | Cancel before and after the 24 h cutoff |
-| 7 | Entry points: Book Now buttons, navbar, sitemap and robots, Settings default message, final docs | Full end-to-end flow on staging; production checked by the owner after merge |
+| 7a (built 2026-12-08, brought forward) | Entry points: Book Now buttons (Hero, CTA, Footer), navbar pill and menu link, Contact page card, sitemap | Every entry point opens `/book`; layout on mobile and desktop |
+| 7 | Remaining: robots (`/booking/`, if not done in step 6), Settings default message, final docs | Full end-to-end flow on staging; production checked by the owner after merge |
 
 ---
 
@@ -391,6 +394,7 @@ Planned design:
 | 2026-12-03 | Initial design (Phase 1 + Phase 2 outline). |
 | 2026-12-05 | Step 1: staging environment added. The D1 binding is named `kayak_adventure_db` (matching the existing naming style) instead of `DB`. Resource IDs recorded in §3. Staging uses the same binding names as production. |
 | 2026-12-05 | Owner confirmed the defaults. D-A2 is now LKR by default, with USD/AUD/RUB selectable on confirm. D-A4 is now 6 months ahead. Reply-To and owner alerts use `hello@kayakadventure.lk`, forwarded via Email Routing. `SITE_URL` = `https://kayakadventure.lk`. Privacy note drafted. |
+| 2026-12-08 | Entry points brought forward from step 7 (owner's request: `/book` could only be reached by typing the URL). Built as step 7a: Book Now + secondary WhatsApp Contact Us in the Hero and CTA; a Book Now pill in the navbar header (desktop and mobile) and Book a Tour in the menu; a Book Now button in the footer; a Book Online card on the Contact page; `/book` in the sitemap. Also fixed: the navbar logo was dark on `/book`'s dark hero. Once merged to prod, `/book` is public before emails (step 5) exist, so the owner checks the admin tab for new requests. |
 | 2026-12-08 | Step 4 testing fixes: the **Past** filter now also includes completed / no-show bookings (a tour completed today was missing until the next day); the admin tab highlight re-measures when the pending badge appears or disappears. Owner's choice for step 6: the manage link is also shown on the `/book` success screen (`POST /api/bookings` will return `manageUrl`), not only emailed. |
 | 2026-12-08 | Step 4: admin Bookings tab (`app/admin/_components/{BookingsTab,BookingCard,BookingDetailModal}.tsx`), `GET /api/admin/bookings`, `GET`/`PATCH`/`DELETE /api/admin/bookings/[id]`, `listBookings()` in the repo, `validateOwnerAction()`, `lib/bookings/{dates,format}.ts` (shared helpers; date maths moved out of `validation.ts`/`transitions.ts`), `BookingChanges` moved to `types.ts`. Owner's choices: Bookings is the first and default admin tab; filters Pending / Upcoming / Past / All; Completed / No-show only from the tour date; tour length dropdown in 30-minute steps. Differences from the design: the list takes `filter=` instead of `status=&from=&to=` (no date-range filter); paging is offset-based; PATCH takes `expectedStatus` for a clear `409`; reschedule requires time, length and price (prefilled); `resend_email` waits for step 5; the confirm message is not yet prefilled (Settings `bookingDefaultMessage` is step 7). The login page honours `?next=` (admin paths only) so the deep link survives login. |
 | 2026-12-08 | Step 3 tested on the staging preview by the owner (valid request saved to staging D1, validation messages, rate limit, WhatsApp handoff). Found while testing: staging secrets must be set with `wrangler versions secret put … --env staging`, followed by a preview re-run ([booking-setup.md B2](booking-setup.md#b2-staging-secrets)). |

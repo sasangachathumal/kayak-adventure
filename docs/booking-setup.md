@@ -89,7 +89,7 @@ After changing a staging secret, **re-run the PR preview workflow** (PR → Chec
 ```bash
 npx wrangler secret put TURNSTILE_SECRET_KEY
 ```
-If it fails with *"the latest version of your Worker isn't currently deployed"*: before step 1, PR previews uploaded versions to the production Worker, so its latest version isn't the deployed one. Run it again after the next production deploy (a merge into `prod`). From step 1 on, previews go to staging, so this doesn't happen again. **Needed before PR #11 (or any branch with step 3) is merged into `prod`:** without it, the production booking form rejects every request ("The security check failed"). Order: merge → production deploy → `secret put` right away (the form is not linked from the site until step 7, so the gap is harmless).
+If it fails with *"the latest version of your Worker isn't currently deployed"*: before step 1, PR previews uploaded versions to the production Worker, so its latest version isn't the deployed one. Run it again after the next production deploy (a merge into `prod`). From step 1 on, previews go to staging, so this doesn't happen again. **Needed before PR #11 (or any branch with step 3) is merged into `prod`:** without it, the production booking form rejects every request ("The security check failed"). Order: merge → production deploy → `secret put` right away. The site now links to `/book` (Book Now buttons, step 7a), so keep the gap short: until the secret is set, visitors who try to book see "The security check failed".
 
 ### B4. Local development (`.dev.vars`)
 Add the Turnstile **test** keys to your local `.dev.vars` (see `.dev.vars.example`). They always pass and work on `localhost`; the real site keys don't:

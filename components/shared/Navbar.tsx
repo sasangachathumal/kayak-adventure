@@ -14,11 +14,15 @@ import { getContactLinks } from "@/lib/content";
 type MenuState = "closed" | "opening" | "open" | "closing";
 
 const navigationItems = [
-  { label: "Home",     href: "/",         index: 0 },
-  { label: "Gallery",  href: "/gallery",  index: 1 },
-  { label: "About Us", href: "/about",    index: 2 },
-  { label: "Contact",  href: "/contact",  index: 3 },
+  { label: "Home",        href: "/",         index: 0 },
+  { label: "Gallery",     href: "/gallery",  index: 1 },
+  { label: "About Us",    href: "/about",    index: 2 },
+  { label: "Book a Tour", href: "/book",     index: 3 },
+  { label: "Contact",     href: "/contact",  index: 4 },
 ];
+
+// Pages whose hero is dark, so the logo starts out white.
+const DARK_HERO_PATHS = ["/gallery", "/about", "/contact", "/book"];
 
 interface NavbarProps {
   announcement?: AnnouncementBarType;
@@ -56,6 +60,7 @@ export default function Navbar({ announcement, settings }: NavbarProps = {}) {
   const isOpen    = menuState === "open";
   const isClosing = menuState === "closing";
   const isVisible = isOpening || isOpen || isClosing;
+  const lightLogo = DARK_HERO_PATHS.includes(pathname) && !scrolled && !isOpen && !isOpening;
 
   // ─── Disable right-click for images globally ─────────────────────────────────
   useEffect(() => {
@@ -166,12 +171,12 @@ export default function Navbar({ announcement, settings }: NavbarProps = {}) {
           </div>
           <div className="flex flex-col justify-center -space-y-0.5">
             <span className={`font-logo text-[32px] leading-none tracking-normal transition-colors duration-300 ${
-              (pathname === "/gallery" || pathname === "/about" || pathname === "/contact") && !scrolled && !isOpen && !isOpening ? "text-white" : "text-zinc-900"
+              lightLogo ? "text-white" : "text-zinc-900"
             }`}>
               KAYAK
             </span>
             <span className={`font-sans text-[9px] font-bold tracking-[0.43em] leading-none transition-colors duration-300 mt-0.5 ${
-              (pathname === "/gallery" || pathname === "/about" || pathname === "/contact") && !scrolled && !isOpen && !isOpening ? "text-white/90" : "text-zinc-800"
+              lightLogo ? "text-white/90" : "text-zinc-800"
             }`}>
               ADVENTURE
             </span>
@@ -179,7 +184,22 @@ export default function Navbar({ announcement, settings }: NavbarProps = {}) {
         </Link>
 
         {/* Action button & menu toggle grouped on the right */}
-        <div className="flex items-center gap-5 md:gap-6">
+        <div className="flex items-center gap-3 min-[400px]:gap-5 md:gap-6">
+          {/* Book Now pill — hidden on /book itself and on very narrow screens
+              (the menu's "Book a Tour" link covers those) */}
+          {pathname !== "/book" && (
+            <Link
+              href="/book"
+              className={`
+                max-[359px]:hidden inline-flex items-center justify-center h-11.5 px-4 md:px-5 rounded-full border border-zinc-200/60 bg-white text-zinc-900 font-sans font-semibold text-[13px] md:text-[14px] tracking-wide shadow-md select-none transition-all duration-300 hover:bg-zinc-950 hover:text-white hover:border-zinc-950 active:scale-95
+                ${isOpen || isOpening ? "opacity-0 scale-95 pointer-events-none" : "opacity-100 scale-100"}
+              `}
+            >
+              <span className="min-[400px]:hidden">Book</span>
+              <span className="hidden min-[400px]:inline">Book Now</span>
+            </Link>
+          )}
+
           {/* Desktop-only Social Pill */}
           <div 
             className={`

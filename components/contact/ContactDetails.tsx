@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Section from "../shared/Section";
 import Reveal from "../shared/Reveal";
-import { Phone, Mail, Clock, Globe, ArrowUpRight } from "lucide-react";
+import { Phone, Mail, Clock, Globe, ArrowUpRight, CalendarCheck } from "lucide-react";
 import type { SiteSettings } from "@/lib/types";
 import { getContactLinks } from "@/lib/content";
 
@@ -29,6 +29,15 @@ export default function ContactDetails({ settings }: ContactDetailsProps) {
   const contact = getContactLinks(settings);
 
   const channels = [
+    {
+      id: "book",
+      icon: CalendarCheck,
+      label: "Book Online",
+      value: "Request a tour",
+      sub: "Pick a date and time — we'll confirm the details with you",
+      href: "/book",
+      external: false,
+    },
     {
       id: "whatsapp",
       icon: WhatsAppIcon,

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import Section from "./Section";
 import Reveal from "./Reveal";
+import { WhatsAppIcon } from "./NavbarIcons";
 import type { SiteSettings } from "@/lib/types";
 import { getContactLinks } from "@/lib/content";
 
@@ -75,13 +76,22 @@ export default function CTA({ settings }: CTAProps = {}) {
           </h2>
         </Reveal>
 
-        {/* CTA Button using brand styles */}
+        {/* CTAs: book online (primary) + WhatsApp (secondary) */}
         <Reveal variant="scale-up" delay={400} duration={700}>
-          <div className="flex select-none">
-            <Link href={contact.waUrl} target="_blank" rel="noopener noreferrer">
+          <div className="flex flex-wrap items-center justify-center gap-3 select-none">
+            <Link href="/book">
               <Button variant="cta" size="cta">
-                Contact Us
+                Book Now
               </Button>
+            </Link>
+            <Link
+              href={contact.waUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 h-11.5 px-5 rounded-full border border-white/50 bg-white/10 backdrop-blur-sm font-sans font-medium tracking-wide text-[14px] sm:text-[15px] text-white shadow-sm transition-all duration-500 ease-in-out hover:bg-white hover:text-zinc-950 hover:border-white active:scale-95"
+            >
+              <WhatsAppIcon className="size-4" />
+              Contact Us
             </Link>
           </div>
         </Reveal>

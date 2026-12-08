@@ -5,6 +5,7 @@ import Image from "next/image";
 import { Phone, Mail, ArrowUpRight } from "lucide-react";
 import Section from "./Section";
 import Reveal from "./Reveal";
+import { Button } from "@/components/ui/button";
 import ScrambleText from "../animations/ScrambleText";
 import type { SiteSettings } from "@/lib/types";
 import { getContactLinks } from "@/lib/content";
@@ -152,6 +153,15 @@ export default function Footer({ settings }: FooterProps = {}) {
                 <FacebookIcon className="size-5" />
               </Link>
             </div>
+          </Reveal>
+
+          {/* Book online */}
+          <Reveal variant="fade-up" delay={300} duration={700} className="mt-8">
+            <Link href="/book" className="select-none">
+              <Button variant="cta" size="cta">
+                Book Now
+              </Button>
+            </Link>
           </Reveal>
         </div>
 

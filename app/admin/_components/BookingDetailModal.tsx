@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import ConfirmDeleteModal from './ConfirmDeleteModal';
+import DateCalendar from '@/components/shared/DateCalendar';
 import { RescheduledBadge, StatusBadge } from './BookingCard';
 import {
   CURRENCIES,
@@ -240,18 +241,16 @@ function ActionForm({
       {action === 'reschedule' && (
         <div>
           <label className={labelClass} htmlFor="bk-date">New date *</label>
-          <input
+          <DateCalendar
             id="bk-date"
-            type="date"
+            label="New date"
             min={range.min}
             max={range.max}
             value={tourDate}
-            onChange={(e) => {
-              setTourDate(e.target.value);
-              refillMessage({ tourDate: e.target.value });
+            onChange={(v) => {
+              setTourDate(v);
+              refillMessage({ tourDate: v });
             }}
-            required
-            className={inputClass}
           />
         </div>
       )}

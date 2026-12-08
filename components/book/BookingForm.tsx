@@ -5,6 +5,7 @@ import Link from "next/link";
 import { CalendarDays, CheckCircle2, Minus, Plus, Users } from "lucide-react";
 import Section from "../shared/Section";
 import Reveal from "../shared/Reveal";
+import DateCalendar from "../shared/DateCalendar";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { getContactLinks } from "@/lib/content";
@@ -352,7 +353,7 @@ export default function BookingForm({ settings, turnstileSiteKey, minDate, maxDa
           <form
             onSubmit={onSubmit}
             noValidate
-            className="bg-white rounded-[28px] border border-zinc-200/60 shadow-sm p-6 sm:p-10 flex flex-col gap-8"
+            className="bg-white rounded-[28px] border border-zinc-200/60 shadow-sm p-4 min-[400px]:p-6 sm:p-10 flex flex-col gap-8"
           >
             {/* When */}
             <fieldset className="flex flex-col gap-5">
@@ -360,17 +361,15 @@ export default function BookingForm({ settings, turnstileSiteKey, minDate, maxDa
                 <CalendarDays className="size-5 text-brand" /> When
               </legend>
               <Field id="book-tourDate" label="Date" error={errors.tourDate}>
-                <input
+                <DateCalendar
                   id="book-tourDate"
-                  type="date"
+                  label="Tour date"
                   min={minDate}
                   max={maxDate}
                   value={values.tourDate}
-                  onChange={(e) => update("tourDate", e.target.value)}
-                  aria-invalid={invalid("tourDate")}
-                  aria-describedby={describedBy("tourDate")}
-                  className={inputClass}
-                  required
+                  onChange={(v) => update("tourDate", v)}
+                  invalid={invalid("tourDate")}
+                  describedBy={describedBy("tourDate")}
                 />
               </Field>
 

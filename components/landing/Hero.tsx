@@ -123,7 +123,7 @@ export default function Hero({ settings }: HeroProps = {}) {
                 href={contact.waUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 h-11.5 px-5 rounded-full border border-zinc-900/15 bg-white/40 backdrop-blur-sm font-sans font-medium tracking-wide text-[14px] sm:text-[15px] text-zinc-900 shadow-sm transition-all duration-500 ease-in-out hover:bg-zinc-950 hover:text-white hover:border-zinc-950 active:scale-95"
+                className="inline-flex items-center gap-2 h-11.5 px-5 rounded-full border border-zinc-950 bg-zinc-950 font-sans font-medium tracking-wide text-[14px] sm:text-[15px] text-white shadow-md transition-all duration-500 ease-in-out hover:bg-brand hover:border-brand hover:shadow-lg active:scale-95"
               >
                 <WhatsAppIcon className="size-4" />
                 Contact Us

@@ -4,7 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import Section from "../shared/Section";
 import Reveal from "../shared/Reveal";
-import { ShieldCheck, Leaf } from "lucide-react";
+import { ShieldCheck, Leaf, Info } from "lucide-react";
 import {
   Popover,
   PopoverContent,
@@ -146,8 +146,13 @@ export default function AboutStory() {
               <PopoverTrigger
                 onMouseEnter={() => setPopoverOpen(true)}
                 onMouseLeave={() => setPopoverOpen(false)}
-                className="relative w-full flex flex-col items-center justify-center text-center bg-white/60 backdrop-blur-sm p-4 sm:p-6 rounded-[24px] border border-zinc-200/50 shadow-sm hover:shadow-md hover:border-zinc-200 hover:bg-white transition-all duration-300 aspect-square gap-2 sm:gap-4 cursor-help focus:outline-none focus-visible:outline-none focus:ring-0"
+                className="group relative w-full flex flex-col items-center justify-center text-center bg-white/60 backdrop-blur-sm p-4 sm:p-6 rounded-[24px] border border-zinc-200/50 shadow-sm hover:shadow-md hover:border-zinc-200 hover:bg-white transition-all duration-300 aspect-square gap-2 sm:gap-4 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                aria-label="Insured Tours: show insurance details"
               >
+                {/* Info badge: shows the card opens details (hover on desktop, tap on phones) */}
+                <span aria-hidden="true" className="absolute top-2.5 right-2.5 sm:top-4 sm:right-4 flex items-center justify-center size-6 sm:size-7 rounded-full bg-brand/10 text-brand border border-brand/20 transition-colors group-hover:bg-brand group-hover:text-white">
+                  <Info className="size-3.5 sm:size-4" />
+                </span>
                 <div className="relative w-20 h-12.5 sm:w-36 sm:h-22.5 shrink-0">
                   <Image
                     src="/slic-general.png"

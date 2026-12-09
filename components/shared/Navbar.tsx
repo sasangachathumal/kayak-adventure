@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
+import { CalendarCheck } from "lucide-react";
 import { WhatsAppIcon, FacebookIcon } from "./NavbarIcons";
 import NavbarOverlay from "./NavbarOverlay";
 import AnnouncementBar from "./AnnouncementBar";
@@ -191,10 +192,11 @@ export default function Navbar({ announcement, settings }: NavbarProps = {}) {
             <Link
               href="/book"
               className={`
-                max-[359px]:hidden inline-flex items-center justify-center h-11.5 px-4 md:px-5 rounded-full border border-zinc-200/60 bg-white text-zinc-900 font-sans font-semibold text-[13px] md:text-[14px] tracking-wide shadow-md select-none transition-all duration-300 hover:bg-zinc-950 hover:text-white hover:border-zinc-950 active:scale-95
+                max-[359px]:hidden inline-flex items-center justify-center gap-1.5 h-11.5 px-4 md:px-5 rounded-full bg-brand text-white font-sans font-semibold text-[13px] md:text-[14px] tracking-wide shadow-md shadow-brand/30 select-none transition-all duration-300 hover:bg-brand-hover hover:shadow-lg hover:shadow-brand/40 hover:scale-105 active:scale-95
                 ${isOpen || isOpening ? "opacity-0 scale-95 pointer-events-none" : "opacity-100 scale-100"}
               `}
             >
+              <CalendarCheck className="hidden md:block size-4" aria-hidden="true" />
               <span className="min-[400px]:hidden">Book</span>
               <span className="hidden min-[400px]:inline">Book Now</span>
             </Link>

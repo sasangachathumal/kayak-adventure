@@ -147,6 +147,13 @@ export function buildMetadata(overrides: Partial<Metadata> = {}): Metadata {
 export const FACEBOOK_URL = "https://www.facebook.com/profile.php?id=61565539648872";
 export const GOOGLE_MAPS_URL = "https://maps.app.goo.gl/oft6MJNk3JXXCy1eA";
 
+/** Meeting point on Rathgama Lake, Southern Province, Sri Lanka. */
+export const BUSINESS_GEO = { latitude: "6.0910", longitude: "80.1870" };
+
+/** Google Maps directions to the meeting point (opens the Maps app on phones). */
+export const GOOGLE_MAPS_DIRECTIONS_URL =
+  `https://www.google.com/maps/dir/?api=1&destination=${BUSINESS_GEO.latitude},${BUSINESS_GEO.longitude}`;
+
 /**
  * LocalBusiness schema – render in <head> via <script type="application/ld+json">.
  * Contact details come from site settings (admin CMS), falling back to DEFAULT_SETTINGS.
@@ -177,8 +184,7 @@ export function buildLocalBusinessJsonLd(settings?: Partial<SiteSettings>) {
     },
     geo: {
       "@type": "GeoCoordinates",
-      latitude: "6.0910", // Rathgama Lake, Southern Province, Sri Lanka
-      longitude: "80.1870",
+      ...BUSINESS_GEO,
     },
     openingHoursSpecification: [
       {

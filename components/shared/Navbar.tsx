@@ -22,7 +22,7 @@ const navigationItems = [
   { label: "Contact",     href: "/contact",  index: 4 },
 ];
 
-// Pages whose hero is dark, so the logo starts out white (plus /booking/<token>, matched by prefix).
+// Pages whose hero is dark, so the logo starts out white.
 const DARK_HERO_PATHS = ["/gallery", "/about", "/contact", "/book"];
 
 interface NavbarProps {
@@ -61,7 +61,7 @@ export default function Navbar({ announcement, settings }: NavbarProps = {}) {
   const isOpen    = menuState === "open";
   const isClosing = menuState === "closing";
   const isVisible = isOpening || isOpen || isClosing;
-  const darkHero = DARK_HERO_PATHS.includes(pathname) || pathname.startsWith("/booking/");
+  const darkHero = DARK_HERO_PATHS.includes(pathname);
   const lightLogo = darkHero && !scrolled && !isOpen && !isOpening;
 
   // ─── Disable right-click for images globally ─────────────────────────────────

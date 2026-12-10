@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { AlertTriangle, CalendarX2, CheckCircle2, Clock, Info, XCircle } from "lucide-react";
+import { AlertTriangle, CalendarX2, CheckCircle2, Clock, Info, Navigation, XCircle } from "lucide-react";
 import Section from "../shared/Section";
 import Reveal from "../shared/Reveal";
 import { cn } from "@/lib/utils";
@@ -50,9 +50,11 @@ interface ManageBookingProps {
   /** The booking couldn't be read (D1 error), as opposed to an unknown link. */
   loadFailed?: boolean;
   settings?: SiteSettings;
+  /** Google Maps directions to the meeting point, shown while the booking is active. */
+  directionsUrl?: string;
 }
 
-export default function ManageBooking({ token, initial, loadFailed, settings }: ManageBookingProps) {
+export default function ManageBooking({ token, initial, loadFailed, settings, directionsUrl }: ManageBookingProps) {
   const contact = getContactLinks(settings);
   const [view, setView] = useState<ManageView | null>(initial);
   const [confirming, setConfirming] = useState(false);
@@ -90,13 +92,13 @@ export default function ManageBooking({ token, initial, loadFailed, settings }: 
   // ── Couldn't load / unknown link ─────────────────────────────────────────────
   if (!view) {
     return (
-      <Section className="bg-[#f0efeb] py-20 sm:py-28" containerClassName="flex justify-center">
+      <Section className="bg-[#f0efeb] py-10 sm:py-16" containerClassName="flex justify-center px-5 min-[400px]:px-8">
         <Reveal variant="fade-up" duration={700} className="w-full max-w-xl">
           <div className="bg-white rounded-[28px] border border-zinc-200/60 shadow-sm p-6 sm:p-10 flex flex-col items-center text-center gap-5">
             <CalendarX2 className="size-12 text-zinc-400" />
-            <h2 className="font-serif text-[28px] sm:text-[34px] text-zinc-900 font-medium leading-tight">
+            <h1 className="font-serif text-[28px] sm:text-[34px] text-zinc-900 font-medium leading-tight">
               {loadFailed ? "Something went wrong." : "Booking not found."}
-            </h2>
+            </h1>
             <p className="font-sans text-[15px] text-zinc-600 leading-[1.7] max-w-md">
               {loadFailed
                 ? "We couldn't load your booking just now. Please refresh the page in a moment."
@@ -121,14 +123,14 @@ export default function ManageBooking({ token, initial, loadFailed, settings }: 
   const lateForOnlineCancel = view.status === "confirmed" && !view.canCancel;
 
   return (
-    <Section className="bg-[#f0efeb] py-20 sm:py-28" containerClassName="flex justify-center">
+    <Section className="bg-[#f0efeb] py-10 sm:py-16" containerClassName="flex justify-center px-5 min-[400px]:px-8">
       <Reveal variant="fade-up" duration={700} className="w-full max-w-xl">
         <div className="bg-white rounded-[28px] border border-zinc-200/60 shadow-sm p-5 min-[400px]:p-6 sm:p-10 flex flex-col gap-6">
           {/* Header */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-col gap-1">
-              <span className={labelClass}>Booking</span>
-              <span className="font-sans text-[22px] font-bold text-zinc-900 tracking-wider">{view.ref}</span>
+              <span className={labelClass}>Your booking</span>
+              <h1 className="font-sans text-[22px] font-bold text-zinc-900 tracking-wider">{view.ref}</h1>
             </div>
             <span
               className={cn(
@@ -175,6 +177,18 @@ export default function ManageBooking({ token, initial, loadFailed, settings }: 
               </Row>
             )}
           </div>
+
+          {active && directionsUrl && (
+            <Link
+              href={directionsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="self-start inline-flex items-center gap-2 h-11 px-5 rounded-full border border-zinc-200 bg-white text-zinc-800 font-sans text-[14px] font-medium hover:border-brand hover:text-brand transition-colors"
+            >
+              <Navigation className="size-4" />
+              Get directions
+            </Link>
+          )}
 
           {view.ownerMessage && (
             <div className="flex flex-col gap-2">

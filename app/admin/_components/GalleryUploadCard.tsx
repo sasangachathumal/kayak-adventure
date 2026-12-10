@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { watermarkImage } from '@/lib/watermark';
 import type { GalleryItem } from '@/lib/types';
-import { GALLERY_VIDEO_TYPES } from '@/lib/media-types';
+import { GALLERY_VIDEO_TYPES, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, tooLargeMessage } from '@/lib/media-types';
 
 interface GalleryUploadCardProps {
   onUpload: (item: GalleryItem) => void;
@@ -163,11 +163,13 @@ export default function GalleryUploadCard({
         formData.set('span', item.span);
 
         if (isVideo) {
+          if (item.file.size > MAX_VIDEO_BYTES) throw new Error(tooLargeMessage('video', MAX_VIDEO_BYTES));
           formData.set('file', item.file);
           formData.set('width', '800');
           formData.set('height', item.span === 'tall' ? '1200' : '600');
         } else {
           const { blob, width, height } = await watermarkImage(item.file);
+          if (blob.size > MAX_IMAGE_BYTES) throw new Error(tooLargeMessage('image', MAX_IMAGE_BYTES));
           // Old Safari can't encode WebP and falls back to PNG, so label the file by what it is.
           const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/jpeg' ? 'jpg' : 'webp';
           formData.set('file', new File([blob], `watermarked.${ext}`, { type: blob.type || 'image/webp' }));

@@ -3,12 +3,48 @@ import { getEnv } from '@/lib/cf';
 import { isAuthed } from '@/lib/auth';
 import { getTestimonialsForWrite, saveTestimonials } from '@/lib/content';
 import { deleteFileBestEffort } from '@/lib/r2';
-import { extensionFor, isAvatarType, normalizeMimeType } from '@/lib/media-types';
+import { MAX_AVATAR_BYTES, extensionFor, isAvatarType, normalizeMimeType, tooLargeMessage } from '@/lib/media-types';
 import type { Testimonial, TestimonialPlatform } from '@/lib/types';
 
 const unauthorized = () => NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 const unsupportedAvatar = () =>
   NextResponse.json({ error: 'Unsupported avatar type. Use a JPEG, PNG or WebP image.' }, { status: 400 });
+
+/** An error response for an avatar that isn't allowed, or null if it's fine. */
+function avatarProblem(avatar: File | null): NextResponse | null {
+  if (!avatar) return null;
+  if (!isAvatarType(avatar.type)) return unsupportedAvatar();
+  if (avatar.size > MAX_AVATAR_BYTES) {
+    return NextResponse.json({ error: tooLargeMessage('avatar', MAX_AVATAR_BYTES) }, { status: 413 });
+  }
+  return null;
+}
+
+// Every platform the site has an icon for (compile error here if TestimonialPlatform changes).
+const PLATFORM_KEYS: Record<TestimonialPlatform, true> = {
+  google: true,
+  facebook: true,
+  instagram: true,
+  whatsapp: true,
+  tripadvisor: true,
+};
+const isPlatform = (value: unknown): value is TestimonialPlatform =>
+  typeof value === 'string' && Object.hasOwn(PLATFORM_KEYS, value);
+
+const TEXT_LIMITS = { name: 120, location: 120, quote: 3000 } as const;
+
+/** A 400 response if a text field is over its limit, else null. */
+function textProblem(fields: { name?: string; location?: string; quote?: string }): NextResponse | null {
+  for (const key of Object.keys(TEXT_LIMITS) as (keyof typeof TEXT_LIMITS)[]) {
+    const value = fields[key];
+    if (typeof value === 'string' && value.length > TEXT_LIMITS[key]) {
+      return NextResponse.json({ error: `The ${key} is too long (max ${TEXT_LIMITS[key]} characters).` }, { status: 400 });
+    }
+  }
+  return null;
+}
+
+const invalidPlatform = () => NextResponse.json({ error: 'Unknown review platform.' }, { status: 400 });
 
 /** A non-empty file from the form, or null */
 function avatarFrom(form: FormData): File | null {
@@ -24,7 +60,7 @@ function avatarFrom(form: FormData): File | null {
 async function uploadAvatar(bucket: R2Bucket, avatar: File): Promise<string> {
   const contentType = normalizeMimeType(avatar.type);
   const key = `avatars/${crypto.randomUUID()}.${extensionFor(contentType)}`;
-  await bucket.put(key, await avatar.arrayBuffer(), { httpMetadata: { contentType } });
+  await bucket.put(key, avatar, { httpMetadata: { contentType } });
   return key;
 }
 
@@ -36,20 +72,30 @@ export async function POST(req: NextRequest) {
     const form = await req.formData();
 
     const avatar = avatarFrom(form);
-    if (avatar && !isAvatarType(avatar.type)) return unsupportedAvatar();
+    const avatarError = avatarProblem(avatar);
+    if (avatarError) return avatarError;
+
+    const rawPlatform = form.get('platform') || 'google';
+    if (!isPlatform(rawPlatform)) return invalidPlatform();
+    const platform = rawPlatform;
+
+    const name = (form.get('name') as string) ?? '';
+    const location = (form.get('location') as string) ?? '';
+    const quote = (form.get('quote') as string) ?? '';
+    const textError = textProblem({ name, location, quote });
+    if (textError) return textError;
 
     const list = await getTestimonialsForWrite();
     const avatarKey = avatar ? await uploadAvatar(env.kayak_adventure_gallery, avatar) : undefined;
 
     const rawRating = form.get('rating') ? parseInt(form.get('rating') as string, 10) : undefined;
     const rating = rawRating && rawRating >= 1 && rawRating <= 5 ? rawRating : 5;
-    const platform = (form.get('platform') as TestimonialPlatform) || 'google';
 
     const entry: Testimonial = {
       id: crypto.randomUUID(),
-      name: (form.get('name') as string) ?? '',
-      location: (form.get('location') as string) ?? '',
-      quote: (form.get('quote') as string) ?? '',
+      name,
+      location,
+      quote,
       rating,
       platform,
       avatarKey,
@@ -59,8 +105,8 @@ export async function POST(req: NextRequest) {
     await saveTestimonials([entry, ...list]);
     return NextResponse.json({ ok: true, entry });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Save failed';
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('Save failed', err);
+    return NextResponse.json({ error: 'Save failed. Please try again.' }, { status: 500 });
   }
 }
 
@@ -74,7 +120,7 @@ export async function PUT(req: NextRequest) {
     let location: string | undefined;
     let quote: string | undefined;
     let rating: number | undefined;
-    let platform: TestimonialPlatform | undefined;
+    let platform: unknown;
     let hidden: boolean | undefined;
     let avatar: File | null = null;
 
@@ -85,7 +131,7 @@ export async function PUT(req: NextRequest) {
       location = (form.get('location') as string) || undefined;
       quote = (form.get('quote') as string) || undefined;
       if (form.has('platform')) {
-        platform = (form.get('platform') as TestimonialPlatform) || undefined;
+        platform = form.get('platform') || undefined;
       }
       if (form.has('hidden')) {
         hidden = form.get('hidden') === 'true';
@@ -94,7 +140,8 @@ export async function PUT(req: NextRequest) {
       if (rawRating && rawRating >= 1 && rawRating <= 5) rating = rawRating;
 
       avatar = avatarFrom(form);
-      if (avatar && !isAvatarType(avatar.type)) return unsupportedAvatar();
+      const avatarError = avatarProblem(avatar);
+      if (avatarError) return avatarError;
     } else {
       const body = (await req.json().catch(() => ({}))) as {
         id?: string;
@@ -102,7 +149,7 @@ export async function PUT(req: NextRequest) {
         location?: string;
         quote?: string;
         rating?: number;
-        platform?: TestimonialPlatform;
+        platform?: unknown;
         hidden?: boolean;
       };
       id = body.id || '';
@@ -117,6 +164,9 @@ export async function PUT(req: NextRequest) {
     if (!id) {
       return NextResponse.json({ error: 'Missing id' }, { status: 400 });
     }
+    if (platform !== undefined && !isPlatform(platform)) return invalidPlatform();
+    const textError = textProblem({ name, location, quote });
+    if (textError) return textError;
 
     const list = await getTestimonialsForWrite();
     const index = list.findIndex((t) => t.id === id);
@@ -148,8 +198,8 @@ export async function PUT(req: NextRequest) {
     }
     return NextResponse.json({ ok: true, entry: updated });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Update failed';
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('Update failed', err);
+    return NextResponse.json({ error: 'Update failed. Please try again.' }, { status: 500 });
   }
 }
 
@@ -169,8 +219,8 @@ export async function DELETE(req: NextRequest) {
     }
     return NextResponse.json({ ok: true });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Delete failed';
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('Delete failed', err);
+    return NextResponse.json({ error: 'Delete failed. Please try again.' }, { status: 500 });
   }
 }
 
@@ -201,7 +251,7 @@ export async function PATCH(req: NextRequest) {
     await saveTestimonials(reordered);
     return NextResponse.json({ ok: true, list: reordered });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Reorder failed';
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('Reorder failed', err);
+    return NextResponse.json({ error: 'Reorder failed. Please try again.' }, { status: 500 });
   }
 }

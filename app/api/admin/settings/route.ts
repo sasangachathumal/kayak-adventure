@@ -12,8 +12,8 @@ export async function GET() {
     const settings = await getSiteSettings();
     return NextResponse.json({ ok: true, settings });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to get settings';
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('Failed to get settings', err);
+    return NextResponse.json({ error: 'Failed to get settings. Please try again.' }, { status: 500 });
   }
 }
 
@@ -31,7 +31,7 @@ export async function PUT(req: NextRequest) {
     await saveSiteSettings(updated);
     return NextResponse.json({ ok: true, settings: updated });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to save settings';
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('Failed to save settings', err);
+    return NextResponse.json({ error: 'Failed to save settings. Please try again.' }, { status: 500 });
   }
 }

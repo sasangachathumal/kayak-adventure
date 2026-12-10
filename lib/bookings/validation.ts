@@ -61,8 +61,15 @@ export function normalizePhone(raw: string): string | null {
   return /^\+[1-9]\d{6,14}$/.test(compact) ? compact : null;
 }
 
+/**
+ * Local part: no spaces, "@", "?", "&" or "%" (so the address can't add mailto parameters such
+ * as `?bcc=` when the admin clicks it). Domain: letters, digits and hyphens in dot-separated labels.
+ */
 export function isValidEmail(value: string): boolean {
-  return value.length <= EMAIL_MAX && /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(value);
+  return (
+    value.length <= EMAIL_MAX &&
+    /^[^\s@?&%]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$/.test(value)
+  );
 }
 
 // Control characters other than tab / newline (notes may have line breaks).

@@ -21,11 +21,13 @@ export async function POST(req: NextRequest) {
     }
     const token = await createSession(env.AUTH_SECRET);
     const res = NextResponse.json({ ok: true });
-    const isHttps = req.nextUrl.protocol === 'https:';
-    res.cookies.set(SESSION_COOKIE, token, { httpOnly: true, secure: isHttps, sameSite: 'lax', path: '/', maxAge: SESSION_MAX_AGE });
+    // Always Secure, except on local dev over plain http.
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(req.nextUrl.hostname);
+    res.cookies.set(SESSION_COOKIE, token, { httpOnly: true, secure: !local, sameSite: 'lax', path: '/', maxAge: SESSION_MAX_AGE });
     return res;
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Internal error';
-    return NextResponse.json({ error: message }, { status: 500 });
+    // Details stay in the logs; anonymous callers get a generic message.
+    console.error('Admin login failed', err);
+    return NextResponse.json({ error: 'Login failed. Please try again.' }, { status: 500 });
   }
 }

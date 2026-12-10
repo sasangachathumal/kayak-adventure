@@ -2,7 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getEnv } from './cf';
 import { isAuthed } from './auth';
 import { deleteFileBestEffort } from './r2';
-import { extensionFor, isGalleryImageType, isGalleryVideoType, normalizeMimeType } from './media-types';
+import {
+  MAX_IMAGE_BYTES,
+  MAX_VIDEO_BYTES,
+  extensionFor,
+  isGalleryImageType,
+  isGalleryVideoType,
+  normalizeMimeType,
+  tooLargeMessage,
+} from './media-types';
 import type { GalleryItem } from './types';
 
 // Shared admin CRUD handlers for gallery-style collections stored as a list in KV
@@ -21,6 +29,12 @@ export interface GalleryHandlerConfig {
 }
 
 const unauthorized = () => NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+/** A width/height from the form: a whole number of pixels from 1 to 20,000, else the fallback. */
+function dimension(value: FormDataEntryValue | null, fallback: number): number {
+  const n = typeof value === 'string' ? parseInt(value, 10) : NaN;
+  return Number.isFinite(n) && n >= 1 && n <= 20_000 ? n : fallback;
+}
 
 export function createGalleryHandlers({ getList, saveList, r2Prefix, defaultAlt }: GalleryHandlerConfig) {
   // Upload a file to R2 and prepend it to the list
@@ -42,15 +56,21 @@ export function createGalleryHandlers({ getList, saveList, r2Prefix, defaultAlt 
         );
       }
 
+      const maxBytes = type === 'video' ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
+      if (file.size > maxBytes) {
+        return NextResponse.json({ error: tooLargeMessage(type, maxBytes) }, { status: 413 });
+      }
+
       const id = crypto.randomUUID();
       const key = `${r2Prefix}/${id}.${extensionFor(contentType)}`;
 
-      await env.kayak_adventure_gallery.put(key, await file.arrayBuffer(), {
+      // Pass the File itself: copying it into an ArrayBuffer would hold it in memory twice.
+      await env.kayak_adventure_gallery.put(key, file, {
         httpMetadata: { contentType },
       });
 
-      const width = parseInt(form.get('width') as string, 10) || 800;
-      const height = parseInt(form.get('height') as string, 10) || 600;
+      const width = dimension(form.get('width'), 800);
+      const height = dimension(form.get('height'), 600);
 
       const item: GalleryItem = {
         id,
@@ -69,8 +89,8 @@ export function createGalleryHandlers({ getList, saveList, r2Prefix, defaultAlt 
       await saveList(list);
       return NextResponse.json({ ok: true, item });
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Upload failed';
-      return NextResponse.json({ error: message }, { status: 500 });
+      console.error('Upload failed', err);
+      return NextResponse.json({ error: 'Upload failed. Please try again.' }, { status: 500 });
     }
   }
 
@@ -107,8 +127,8 @@ export function createGalleryHandlers({ getList, saveList, r2Prefix, defaultAlt 
       await saveList(list);
       return NextResponse.json({ ok: true, item: updated });
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Update failed';
-      return NextResponse.json({ error: message }, { status: 500 });
+      console.error('Update failed', err);
+      return NextResponse.json({ error: 'Update failed. Please try again.' }, { status: 500 });
     }
   }
 
@@ -129,8 +149,8 @@ export function createGalleryHandlers({ getList, saveList, r2Prefix, defaultAlt 
       }
       return NextResponse.json({ ok: true });
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Delete failed';
-      return NextResponse.json({ error: message }, { status: 500 });
+      console.error('Delete failed', err);
+      return NextResponse.json({ error: 'Delete failed. Please try again.' }, { status: 500 });
     }
   }
 
@@ -162,8 +182,8 @@ export function createGalleryHandlers({ getList, saveList, r2Prefix, defaultAlt 
       await saveList(reordered);
       return NextResponse.json({ ok: true, list: reordered });
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Reorder failed';
-      return NextResponse.json({ error: message }, { status: 500 });
+      console.error('Reorder failed', err);
+      return NextResponse.json({ error: 'Reorder failed. Please try again.' }, { status: 500 });
     }
   }
 

@@ -32,6 +32,18 @@ export const isAvatarType = (type: string | null | undefined) => isOneOf(AVATAR_
 export const isServableMediaType = (type: string | null | undefined) =>
   isGalleryImageType(type) || isGalleryVideoType(type) || isAvatarType(type);
 
+// Upload size limits. The Worker buffers the whole upload (128 MB memory), so videos stay
+// well under that. Images are checked after watermarking (≤ 2560 px WebP, usually a few MB).
+const MB = 1024 * 1024;
+export const MAX_IMAGE_BYTES = 15 * MB;
+export const MAX_VIDEO_BYTES = 80 * MB;
+export const MAX_AVATAR_BYTES = 5 * MB;
+
+/** "This video is too large (max 80 MB)." */
+export function tooLargeMessage(kind: 'image' | 'video' | 'avatar', maxBytes: number): string {
+  return `This ${kind} is too large (max ${Math.round(maxBytes / MB)} MB).`;
+}
+
 /** File extension for an allowed type (callers validate the type first) */
 export function extensionFor(type: string): string {
   return EXTENSIONS[normalizeMimeType(type)] ?? 'bin';

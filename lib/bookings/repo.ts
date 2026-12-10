@@ -309,6 +309,9 @@ export type TransitionResult =
  * missing (`not_found`) or its status moved on since it was read (`stale`, the API's 409).
  *
  * Callers validate the input and any extra rule (e.g. the customer's 24 h cutoff) first.
+ * `expectedUpdatedAt` also requires the row to be unchanged since it was read, so a rule
+ * checked on that read (the cutoff depends on date and time) can't be outdated by a
+ * concurrent change such as a reschedule; a mismatch is `stale`.
  */
 export async function transition(
   id: string,
@@ -316,6 +319,7 @@ export async function transition(
   actor: BookingActor,
   changes: BookingChanges = {},
   eventData?: Record<string, unknown> | null,
+  expectedUpdatedAt?: number,
 ): Promise<TransitionResult> {
   const d1 = await db();
   const { from, to, event } = TRANSITIONS[action];
@@ -330,11 +334,13 @@ export async function transition(
     values.push(typeof value === 'boolean' ? (value ? 1 : 0) : value);
   }
   const statusPlaceholders = from.map(() => '?').join(', ');
+  const guard = expectedUpdatedAt === undefined ? '' : ' AND updated_at = ?';
+  const guardValues = expectedUpdatedAt === undefined ? [] : [expectedUpdatedAt];
 
   const [update] = await d1.batch<BookingRow>([
     d1
-      .prepare(`UPDATE bookings SET ${sets.join(', ')} WHERE id = ? AND status IN (${statusPlaceholders}) RETURNING *`)
-      .bind(...values, id, ...from),
+      .prepare(`UPDATE bookings SET ${sets.join(', ')} WHERE id = ? AND status IN (${statusPlaceholders})${guard} RETURNING *`)
+      .bind(...values, id, ...from, ...guardValues),
     // changes() is the row count of the UPDATE just above (same batch, same transaction).
     d1
       .prepare(

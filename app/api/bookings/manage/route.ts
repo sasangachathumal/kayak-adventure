@@ -66,7 +66,9 @@ export async function POST(req: NextRequest) {
       return json({ error: 'This booking can no longer be cancelled.', booking: toManageView(booking) }, 409);
     }
 
-    const result = await transition(booking.id, 'cancel', 'customer');
+    // Guarded on updated_at too: if the owner reschedules between this read and the update,
+    // the cutoff checked above may no longer hold, so that's a 409 with the fresh booking.
+    const result = await transition(booking.id, 'cancel', 'customer', {}, null, booking.updatedAt);
     if (!result.ok) {
       if (result.reason === 'not_found') return json({ error: NOT_FOUND }, 404);
       // The owner changed it between the read and the guarded update

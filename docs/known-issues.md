@@ -19,12 +19,53 @@ Findings from a codebase review (2026-12-02). Tick items off or delete them as t
 - [x] **Settings accepts arbitrary fields.** `PUT /api/admin/settings` spread the request body into stored settings. (Done: `lib/settings-input.ts` keeps only known fields, which must be strings of at most 500 characters. `announcement.linkUrl` must be a site path or an http/https/tel/mailto link (`lib/safe-url.ts`), otherwise the save gets a `400`. `AnnouncementBar` also skips unsafe stored links.)
 - [x] **Client-supplied testimonial `id`** was used in the avatar R2 key. (Done: `POST` ignores any client id and generates one. `PUT` checks that the testimonial exists before uploading. Avatars go to `avatars/<random uuid>.<ext>`, and the old file is deleted best-effort after save, which also fixes replaced avatars sticking in the year-long media cache.)
 
+## Audit 2026-12-10 (before the booking feature goes to production)
+
+Read-only review: security, unused code, memory leaks and bugs, plus `npm audit`. Nothing high severity: every admin handler checks `isAuthed()` first, all D1 SQL is bound, the manage token is 256-bit and stored hashed, and `npm audit --omit=dev` reports 0.
+
+**Fixed in the same branch**
+- [x] Navbar: quickly closing and reopening the menu could leave the page unable to scroll (close timer never cancelled).
+- [x] Admin upload card: every queue change revoked all preview URLs (previews went blank); "Clear all" didn't revoke them.
+- [x] Watermark: the bitmap and canvas weren't released (large phone batches hit Safari's canvas memory limit); photos were stored at full camera resolution (now at most 2560 px on the long edge); old Safari's PNG fallback was labelled WebP.
+- [x] Admin toast timer, carousel `reInit` listener, `/gallery` lightbox overriding the Preloader's scroll lock.
+- [x] Booking email check accepted `?`, `&`, `=`, `%`, so `a@b.com?bcc=…` became a mailto injection in the admin.
+- [x] No security headers: now `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` site-wide (`next.config.ts`).
+- [x] Login and admin routes returned internal error text; the session cookie's `Secure` flag depended on the request URL.
+- [x] No upload size limits, and each upload was held in memory twice (Worker limit 128 MB); unbounded gallery width/height; testimonial `platform` not checked against the allowlist; no length caps on testimonial/FAQ text.
+- [x] Customer cancel only re-checked the status, so a reschedule between the read and the update could let a cancel through inside the 24 h cutoff (now guarded on `updated_at`).
+
+**Still open (security hardening)**
+- [ ] No Content-Security-Policy beyond `frame-ancestors` (needs testing with Turnstile, the Maps embed, inline styles and JSON-LD; start with report-only).
+- [ ] HSTS: turn on in the Cloudflare dashboard (SSL/TLS → Edge Certificates); owner.
+- [ ] Admin routes rely on `SameSite=Lax` only; add an `Origin` / `Sec-Fetch-Site` check on state-changing requests.
+- [ ] Sessions are stateless (8 h): logout only clears the cookie, and changing `ADMIN_SECRET` doesn't end sessions (rotating `AUTH_SECRET` does). The login limiter fails open and is per IP and per location, so a strong `ADMIN_SECRET` matters (production and staging, which is public on workers.dev).
+- [ ] Turnstile: `hostname`/`action` not checked, and the siteverify `fetch` has no timeout.
+- [ ] `/api/media/*` is `immutable` for a year, so a deleted photo can still be served from caches; any R2 key is public if known (by design, see above).
+- [ ] The manage page itself has no rate limit (the API does). It shares `BOOKING_RATE_LIMITER` (3/min) with the form, so quick retries can hit `429`.
+- [ ] When step 5 sends emails, build the manage link from a fixed `SITE_URL`, not the request origin.
+
+**Still open (bugs and performance)**
+- [ ] `/gallery` videos autoplay and loop even offscreen, without `preload="metadata"` or posters; there are no thumbnails, so the grid loads full images (now at most 2560 px).
+- [ ] Gallery reorder: a failed move restores a stale order captured at click time; a reorder during an upload leaves the new item out of `orderedIds`.
+- [ ] Admin Bookings "Load more" uses OFFSET paging, so a booking arriving in between can duplicate a row (duplicate React key).
+- [ ] `BookingForm` Turnstile loader: if the script fails once, the promise never settles on the next visit (no retry).
+- [ ] Hydration: `new Date().getFullYear()` in the client `Footer`, and the calendar's "today" can differ between server (UTC) and Sri Lanka between 00:00 and 05:30.
+- [ ] Minor: `BookingForm` "Copied" timer not cleared; `GalleryPreview` image swap keeps running offscreen; switching gallery section mid-upload unmounts the queue (uploads continue, no progress shown).
+
+**Cleanup backlog (no behaviour change)**
+- [ ] Unused: `components/ui/pagination.tsx`; `buildTourJsonLd` (`lib/seo.ts`) and the commented `tourRoutes` stub in `app/sitemap.ts`; `addEvent` / `TERMINAL_STATUSES` (keep `addEvent` for step 5); images in `public/` (`gallery-image-3/5/6/7.png`, `kayak-logo.png`, `kayak-logo.svg`, `mobile-about-image.png`, `google-maps.svg`); `assets/`, `css/`, `js/`, `gallery-images/` (only `.DS_Store`).
+- [ ] Dev dependencies that look unused: `@eslint/js`, `globals`, `typescript-eslint`, `eslint-plugin-react`, `jiti` (check before removing).
+- [ ] Unused props: `BookPageHero` `eyebrow`/`title`/`text`, `Navbar` `announcement`, `Reveal` `as`/`threshold`/`once`/`staggerDelay` and several variants, `ConfirmDeleteModal` `title`/`itemPreview` (passed but ignored), `PlatformIcons` `showLabel`, `DateCalendar`/`SegmentedControl` `className`.
+- [ ] Duplicates: WhatsApp/Facebook icons in `Footer`, `ContactDetails` and `NavbarIcons`; the Facebook URL (with tracking parameters) hard-coded in `Footer`, `Navbar`, `NavbarOverlay`, `ContactDetails` instead of `FACEBOOK_URL`; the Maps link and pin SVG in `Footer`/`ContactDetails` instead of `GOOGLE_MAPS_URL` / `public/google-maps.svg`; four near-identical page heroes; the gradient underline SVG (~14 copies); `PLATFORM_LIST` twice; the logo block in several headers.
+- [ ] Many exports only used in their own file (e.g. `verifySession`, `generateRef`, `canApply`); drop the `export` when touching those files.
+
 ## Dependencies
 
 - [ ] **Dependabot alerts.** On 2026-12-03 GitHub reported 52 vulnerabilities on the default branch (`prod`): 3 critical, 11 high, 30 moderate, 8 low. See the repo's Security → Dependabot tab. Triage which affect runtime code (vs dev/build tooling only), then upgrade or override.
   - [x] Batch 1, runtime: `next` + `eslint-config-next` 16.3.4 → 16.4.6, which fixes all `next` advisories (incl. RCE in `next/og` `ImageResponse`, used by `app/opengraph-image.tsx`) and brings `sharp` to 0.35.6.
   - [x] Batch 2, build/deploy: `@opennextjs/cloudflare` 1.20.2 → 1.20.19 (needs `next` ≥ 16.4.5 and `wrangler` ≥ 4.148), `wrangler` 4.136.2 → 4.170.0, and `worker-configuration.d.ts` regenerated.
   - [x] Batch 3, dev tooling: `typescript-eslint` 8.65 → 8.74, `shadcn` 4.13 → 4.24, then `npm audit fix` (no `--force`) for transitive packages (`source-map-js`, `cross-spawn`, `proxy-addr`, `brace-expansion`, `undici`, …). `npm audit --omit=dev` now reports 0.
+  - [ ] 2026-12-10: `npm audit` shows 7 findings (3 high, 4 moderate), still dev/build tooling only; `npm audit fix` (without `--force`) now offers a fix for the `ws` chain. Do it as a separate dependency commit and check with `npx -y npm@10 ci --dry-run --ignore-scripts`.
   - [ ] Remaining (2026-12-03): 7 findings (4 high, 3 moderate), dev/build tooling only, in two chains pinned by the latest releases: `ws` 8.21 via `wrangler` → `miniflare` (local dev server), and `terser` 5.46 via `@opennextjs/cloudflare` → `@opennextjs/aws` → `@node-minify/terser` (build step). `npm audit fix --force` "fixes" them by *downgrading* to wrangler 3 / OpenNext 0.2, so don't run it. Wait for upstream releases, or add npm `overrides` (`ws` ≥ 8.23, `terser` ≥ 5.51.3).
 
 ## Bugs

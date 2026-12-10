@@ -83,3 +83,4 @@ Admin UI (client, app/admin)  ──fetch──▶  /api/admin/*  ──write─
 - [docs/admin-implementation.md](docs/admin-implementation.md) — admin/CMS guide: Cloudflare setup, data model, API routes, test checklist, design constraints. Update it when admin behaviour changes.
 - [docs/booking-feature.md](docs/booking-feature.md) — **booking feature design and source of truth** (decisions, status machine, D1 schema, API contracts, emails, staging, delivery steps, Phase 2 WhatsApp). Read it before any booking work; update it (and its change log) whenever the implementation differs. Build only the delivery step the user asks for.
 - [docs/booking-setup.md](docs/booking-setup.md) — owner's Cloudflare/Meta setup checklist for bookings (the owner runs these; never run them against production yourself).
+- [docs/feature-flags.md](docs/feature-flags.md) — feature-flag candidates and the chosen design (KV + admin Features card). Proposal only, not built; build only when the owner asks.

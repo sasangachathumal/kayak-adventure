@@ -1,5 +1,5 @@
 import { colomboToday, tourStartMs } from './dates';
-import type { Booking, BookingAction, BookingEventType, BookingStatus } from './types';
+import type { Booking, BookingAction, BookingEventType, BookingStatus, ManageView } from './types';
 
 // The booking status machine (docs/booking-feature.md §4). Pure: used by the API routes,
 // the repo's guarded updates and the admin UI, so every side agrees on what's allowed.
@@ -70,4 +70,23 @@ export function canCustomerCancel(
   if (booking.status !== 'confirmed') return false;
   const start = tourStartMs(booking.tourDate, booking.confirmedTime);
   return Number.isFinite(start) && now <= start - CUSTOMER_CANCEL_CUTOFF_MS;
+}
+
+/** The safe subset of a booking shown on the customer's manage page (no contact details). */
+export function toManageView(booking: Booking, now: number = Date.now()): ManageView {
+  return {
+    ref: booking.ref,
+    status: booking.status,
+    tourDate: booking.tourDate,
+    timeWindow: booking.timeWindow,
+    adults: booking.adults,
+    children: booking.children,
+    confirmedTime: booking.confirmedTime,
+    durationMinutes: booking.durationMinutes,
+    priceAmountCents: booking.priceAmountCents,
+    priceCurrency: booking.priceCurrency,
+    ownerMessage: booking.ownerMessage,
+    rescheduled: booking.rescheduled,
+    canCancel: canCustomerCancel(booking, now),
+  };
 }

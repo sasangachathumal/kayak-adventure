@@ -1,5 +1,6 @@
 import { getEnv } from '../cf';
 import { TRANSITIONS } from './transitions';
+import { hashManageToken, isManageTokenFormat } from './tokens';
 import type {
   Booking,
   BookingAction,
@@ -152,6 +153,12 @@ export async function getBookingByTokenHash(tokenHash: string): Promise<Booking 
     .bind(tokenHash)
     .first<BookingRow>();
   return row ? toBooking(row) : null;
+}
+
+/** Looks a booking up from the raw token in a customer's manage link. Malformed tokens skip the query. */
+export async function getBookingByManageToken(token: unknown): Promise<Booking | null> {
+  if (!isManageTokenFormat(token)) return null;
+  return getBookingByTokenHash(await hashManageToken(token));
 }
 
 /** A booking's history, oldest first. */

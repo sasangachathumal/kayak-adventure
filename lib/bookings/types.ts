@@ -84,6 +84,26 @@ export type BookingChanges = Partial<
   >
 >;
 
+/**
+ * What the customer's manage page and API show (docs/booking-feature.md §6): no contact
+ * details, notes or internal ids, since anyone holding the link can see it.
+ */
+export type ManageView = Pick<
+  Booking,
+  | 'ref'
+  | 'status'
+  | 'tourDate'
+  | 'timeWindow'
+  | 'adults'
+  | 'children'
+  | 'confirmedTime'
+  | 'durationMinutes'
+  | 'priceAmountCents'
+  | 'priceCurrency'
+  | 'ownerMessage'
+  | 'rescheduled'
+> & { canCancel: boolean };
+
 /** A reusable text the owner picks in the admin action form (placeholders: see lib/bookings/suggest.ts). */
 export type MessageTemplate = { id: string; title: string; body: string };
 

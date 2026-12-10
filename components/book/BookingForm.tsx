@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { CalendarDays, CheckCircle2, Minus, Plus, Users } from "lucide-react";
+import { CalendarDays, Check, CheckCircle2, Copy, Link2, Minus, Plus, Users } from "lucide-react";
 import Section from "../shared/Section";
 import Reveal from "../shared/Reveal";
 import DateCalendar from "../shared/DateCalendar";
@@ -179,7 +179,9 @@ export default function BookingForm({ settings, turnstileSiteKey, minDate, maxDa
   const [attempted, setAttempted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
-  const [result, setResult] = useState<{ ref: string; values: FormValues } | null>(null);
+  const [result, setResult] = useState<{ ref: string; manageUrl: string; values: FormValues } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const manageInputRef = useRef<HTMLInputElement>(null);
 
   // Turnstile widget
   const turnstileRef = useRef<HTMLDivElement>(null);
@@ -262,11 +264,12 @@ export default function BookingForm({ settings, turnstileSiteKey, minDate, maxDa
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
         ref?: string;
+        manageUrl?: string;
         error?: string;
         fields?: FieldErrors;
       };
       if (res.ok && data.ok && data.ref) {
-        setResult({ ref: data.ref, values });
+        setResult({ ref: data.ref, manageUrl: data.manageUrl ?? "", values });
         window.scrollTo({ top: document.getElementById("booking-form")?.offsetTop ?? 0, behavior: "smooth" });
         return;
       }
@@ -278,6 +281,18 @@ export default function BookingForm({ settings, turnstileSiteKey, minDate, maxDa
       resetTurnstile();
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  // Copies the manage link; if the clipboard API is unavailable, selects it for a manual copy.
+  const copyManageLink = async () => {
+    if (!result?.manageUrl) return;
+    try {
+      await navigator.clipboard.writeText(result.manageUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      manageInputRef.current?.select();
     }
   };
 
@@ -323,6 +338,37 @@ export default function BookingForm({ settings, turnstileSiteKey, minDate, maxDa
                 <span className="font-sans text-[14px] font-semibold text-zinc-800">{guestsLabel(v.adults, v.children)}</span>
               </div>
             </div>
+
+            {result.manageUrl && (
+              <div className="w-full rounded-2xl border border-brand/25 bg-brand-light/30 p-5 flex flex-col gap-3 text-left">
+                <label htmlFor="book-manage-link" className="flex items-center gap-2 font-sans text-[14px] font-semibold text-zinc-800">
+                  <Link2 className="size-4 text-brand" />
+                  Save this link to check or cancel your booking
+                </label>
+                <div className="flex flex-col min-[400px]:flex-row gap-2">
+                  <input
+                    id="book-manage-link"
+                    ref={manageInputRef}
+                    type="text"
+                    readOnly
+                    value={result.manageUrl}
+                    onFocus={(e) => e.currentTarget.select()}
+                    className="min-w-0 flex-1 h-11 rounded-xl border border-zinc-200 bg-white px-3 font-mono text-[12.5px] text-zinc-700 focus:outline-none focus:border-brand focus:ring-3 focus:ring-brand/20"
+                  />
+                  <button
+                    type="button"
+                    onClick={copyManageLink}
+                    className="inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl bg-zinc-950 text-white font-sans text-[13.5px] font-medium hover:bg-brand transition-colors cursor-pointer"
+                  >
+                    {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+                    {copied ? "Copied" : "Copy link"}
+                  </button>
+                </div>
+                <p className="font-sans text-[12.5px] text-zinc-500 leading-snug" aria-live="polite">
+                  Keep it private: anyone with this link can see and cancel your booking.
+                </p>
+              </div>
+            )}
 
             <p className="font-sans text-[13.5px] text-zinc-500 leading-relaxed max-w-md">
               Want a faster answer? Send us your request on WhatsApp too.

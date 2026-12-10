@@ -202,13 +202,20 @@ All responses are `{ ok: true, ... }` or `{ error: string }` with a status code,
     "turnstileToken": "..."
   }
   ```
-- **Response:** `{ ok: true, ref }`. **From step 6:** `{ ok: true, ref, manageUrl }`, so the success screen can show the manage link (owner's choice, 2026-12-08), in addition to the email. Trade-off accepted: anyone who sees that screen or response gets the link.
+- **Response:** `{ ok: true, ref, manageUrl }` (step 6), so the success screen can show the manage link (owner's choice, 2026-12-08), in addition to the email (step 5). Trade-off accepted: anyone who sees that screen or response gets the link. `manageUrl` is built from the **request's origin** (`<origin>/booking/<token>`), so staging and previews link to themselves; the response is `Cache-Control: no-store`.
 - **Errors:** `429` (rate limit, `Retry-After: 60`); `400` `{ error, fields: { turnstile: true } }` (security check failed); `400` `{ error, fields }` with a message per field (validation, same messages as the form); `500` (save failed).
 - **Rate limit:** 3 requests per IP per 60 s (`BOOKING_RATE_LIMITER`, namespaces `1002` production / `2002` staging). Fails open, like the login limiter; Turnstile still applies.
 
-**`GET /api/bookings/manage?token=…`** returns `{ ok, booking }`: a safe subset of the booking (ref, status, date, window, people, confirmed details, `canCancel`).
+**`GET /api/bookings/manage?token=…`** returns `{ ok, booking }`: a safe subset of the booking (`ManageView` in `lib/bookings/types.ts`: ref, status, date, window, adults, children, confirmed time, length, price, owner message, `rescheduled`, `canCancel`; **no** name, contact details, notes or ids). The manage page itself reads D1 server-side, so it doesn't call this; it's kept for the design's contract.
 
-**`POST /api/bookings/manage`** with `{ token, action: "cancel" }` returns `{ ok, booking }`, or `409` (status changed), `403` (past the 24 h cutoff) or `404` (bad token). This endpoint is rate limited.
+**`POST /api/bookings/manage`** with `{ token, action: "cancel" }` returns `{ ok, booking }`, or:
+
+- `400` (body or action not valid);
+- `403` (confirmed, but less than 24 h before the start) with the current `booking`;
+- `404` (malformed or unknown token: same answer for both);
+- `409` with the current `booking` when the status doesn't allow a cancel (already declined / cancelled / finished), or when the guarded update finds the status changed meanwhile.
+
+The event is `cancelled` with actor `customer` (no reason). Both methods are rate limited on `BOOKING_RATE_LIMITER` under the key `manage:<ip>` (separate from `booking:<ip>`, same 3 per minute; fails open) and answer with `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. Owner notification of a customer cancel: email in step 5, push in §16.
 
 ### Admin (every handler calls `isAuthed()` first → `401`)
 
@@ -256,11 +263,15 @@ All responses are `{ ok: true, ... }` or `{ error: string }` with a status code,
   - the booking reference;
   - "We'll confirm by email";
   - a **WhatsApp handoff** button: `getContactLinks(settings)` with a prefilled message containing the ref, date, window and number of people;
-  - **from step 6:** "Save this link to check or cancel your booking" with the manage link and a copy button.
+  - "Save this link to check or cancel your booking" with the manage link in a read-only field, a **Copy link** button (selects the text if the clipboard isn't available) and "Keep it private: anyone with this link can see and cancel your booking" (step 6). The WhatsApp handoff message doesn't include the link.
 
 ### `/booking/<token>` (customer manage page)
-- `noindex` metadata, `Referrer-Policy: no-referrer`, and disallowed in `robots.ts`.
-- Shows status and details, plus a **Cancel** button when `canCancel` is true. Otherwise it shows "contact us on WhatsApp".
+- `app/booking/[token]/page.tsx` (server, force-dynamic) + `components/booking/ManageBooking.tsx` (client). The hero reuses `BookPageHero` with its own text; the navbar treats `/booking/…` as a dark-hero page.
+- Privacy: `noindex, nofollow` metadata and `X-Robots-Tag` header, `<meta name="referrer" content="no-referrer">` and a `Referrer-Policy: no-referrer` header (`next.config.ts` `headers()`), disallowed in `robots.ts`, no canonical link. The page-transition preloader shows only the first path segment ("Booking"), never the token.
+- Shows the ref, a status badge and a line per status, a "your tour has been moved" note when rescheduled, then date, start time (Sri Lanka time) or preferred window, length, guests, price ("pay on arrival") and the owner's message.
+- **Cancel** button when `canCancel` is true, with a confirm step ("Cancel this booking? This can't be undone." → **Yes, cancel it** / **Keep my booking**); for confirmed bookings a note says online cancelling closes 24 h before the start. After cancelling, the page shows the cancelled status in place.
+- Confirmed within 24 h: "can no longer be cancelled online… message us on WhatsApp". Every state has a **Message us on WhatsApp** button (prefilled "Hi! About my booking KA-…"); final statuses also link to `/book`.
+- Unknown or malformed link: "Booking not found" with WhatsApp; a D1 error: "Something went wrong… refresh".
 
 ### Admin: **Bookings** tab
 - **First tab, and the one `/admin` opens on** (owner's choice, 2026-12-08). The tab shows a badge with the pending count (desktop and mobile).
@@ -305,7 +316,7 @@ Templates live in `lib/bookings/emails.ts` (pure functions returning `{ subject,
 
 - **Turnstile** is verified **server-side** (`lib/turnstile.ts`, using `TURNSTILE_SECRET_KEY`). The client token alone is never trusted.
 - **Rate limits:** a `BOOKING_RATE_LIMITER` binding for create and manage (per IP, `cf-connecting-ip`). The existing `isRateLimited()` helper moves from the login route into `lib/rate-limit.ts` and is shared.
-- **Manage token:** 32 random bytes, base64url, in the link only. D1 stores its SHA-256 hash. Lookup is by hash.
+- **Manage token:** 32 random bytes, base64url, in the link only. D1 stores its SHA-256 hash. Lookup is by hash (`getBookingByManageToken()`); anything that isn't 43 base64url characters is rejected before the query. The page and API never send a referrer and are never cached or indexed (§7).
 - **Admin:** `isAuthed()` first in every `/api/admin/bookings` handler. There are no action links that work without login.
 - **Input:** shared validation with length limits. Countries come from a fixed list. Notes are stored as plain text and escaped wherever they're shown or emailed.
 - **Indexing:** `/booking/` is disallowed in `robots.ts` and has `noindex`. `/book` is in the sitemap.
@@ -327,7 +338,7 @@ Shared modules are **pure** and safe to use on the client; server modules carry 
 - `lib/encoding.ts`: `b64url` and `unb64url`, moved out of [lib/auth.ts](../lib/auth.ts) and reused.
 - `lib/turnstile.ts`, `lib/rate-limit.ts` (moved from the login route), `lib/countries.ts`.
 - `app/book/page.tsx`, `components/book/BookingForm.tsx`.
-- `app/booking/[token]/page.tsx`.
+- `app/booking/[token]/page.tsx`, `components/booking/ManageBooking.tsx` (step 6).
 - `app/api/bookings/route.ts`, `app/api/bookings/manage/route.ts`.
 - `app/api/admin/bookings/route.ts`, `app/api/admin/bookings/[id]/route.ts`.
 - `app/admin/_components/BookingsTab.tsx`, `BookingCard.tsx`, `BookingDetailModal.tsx`.
@@ -347,6 +358,7 @@ Shared modules are **pure** and safe to use on the client; server modules carry 
 - `components/shared/Navbar.tsx`: a **Book Now** pill in the header bar, styled as the main action (brand colour, white text, calendar icon from `md`); desktop and mobile, next to the menu button; shows "Book" below 400 px wide, hidden below 360 px and on `/book` itself; and **Book a Tour** in the full-screen menu. `/book` added to the dark-hero pages, so the logo starts white there (built early).
 - `components/shared/Footer.tsx` (Book Now button in the contact column) and `components/contact/ContactDetails.tsx` (**Book Online** card first in the channels list) (built early).
 - `app/sitemap.ts` (`/book`, built early), `app/robots.ts` (disallow `/booking/`, step 6).
+- Step 6: `next.config.ts` (`Referrer-Policy` / `X-Robots-Tag` headers on `/booking/*`), `components/book/BookPageHero.tsx` (optional eyebrow/title/text), `components/shared/Preloader.tsx` (first path segment only), `lib/bookings/tokens.ts` (`isManageTokenFormat`), `lib/bookings/transitions.ts` (`toManageView`), `lib/bookings/repo.ts` (`getBookingByManageToken`).
 - `app/api/admin/login/route.ts`: use `lib/rate-limit.ts`.
 - `.github/workflows/pr-preview.yml`: staging migrations, `--env staging` upload, and the new preview URL pattern. `.github/workflows/deploy.yml`: production migrations before deploy.
 - `.dev.vars.example`: Turnstile test keys and the booking vars.
@@ -371,9 +383,9 @@ One commit per step. Each step runs typecheck and lint, plus `npx -y npm@10 ci -
 | E2 (built 2026-12-08) | Action form uses them: suggested price pre-filled on confirm (with a "Use" hint), template pickers with placeholders, default message pre-filled | Confirm with and without prices; pick and edit templates |
 | E3 (built 2026-12-08) | Inline calendar (shadcn Calendar / `react-day-picker`) on `/book` and in admin Reschedule | Pick dates on a phone; out-of-range days disabled |
 | 5 | Emails: customer and owner templates, resend (waits for a paid plan) | Real emails to a test address on staging |
-| 6 | Customer manage link: page and cancel; the link is added to the emails and shown on the `/book` success screen (with copy button) | Cancel before and after the 24 h cutoff |
+| 6 (built 2026-12-10) | Customer manage link: page and cancel; shown on the `/book` success screen (with copy button); added to the emails in step 5 | Cancel before and after the 24 h cutoff |
 | 7a (built 2026-12-08, brought forward) | Entry points: Book Now buttons (Hero, CTA, Footer), navbar pill and menu link, Contact page card, sitemap | Every entry point opens `/book`; layout on mobile and desktop |
-| 7 | Remaining: robots (`/booking/`, if not done in step 6), final docs (the default message is covered by E1/E2) | Full end-to-end flow on staging; production checked by the owner after merge |
+| 7 | Remaining: final docs (robots `/booking/` was done in step 6; the default message is covered by E1/E2) | Full end-to-end flow on staging; production checked by the owner after merge |
 | Later | Separate feature: admin app, push notifications, live updates (§16) | See §16 |
 
 ---
@@ -447,6 +459,7 @@ Owner's decisions, 2026-12-08. A separate feature, built only after the booking 
 | 2026-12-03 | Initial design (Phase 1 + Phase 2 outline). |
 | 2026-12-05 | Step 1: staging environment added. The D1 binding is named `kayak_adventure_db` (matching the existing naming style) instead of `DB`. Resource IDs recorded in §3. Staging uses the same binding names as production. |
 | 2026-12-05 | Owner confirmed the defaults. D-A2 is now LKR by default, with USD/AUD/RUB selectable on confirm. D-A4 is now 6 months ahead. Reply-To and owner alerts use `hello@kayakadventure.lk`, forwarded via Email Routing. `SITE_URL` = `https://kayakadventure.lk`. Privacy note drafted. |
+| 2026-12-10 | **Step 6 built** (before step 5, which waits for a paid plan; the emails will carry the same link). `POST /api/bookings` returns `manageUrl` (from the request origin); the `/book` success screen shows it with a copy button. New `/booking/<token>` page and `GET`/`POST /api/bookings/manage` (§6, §7). Decided in implementation, following the design: the page reads D1 server-side (the GET API is kept but unused); the safe subset is the `ManageView` type (no name or contact details); the customer gives no cancel reason; `403` (past cutoff) and `409` also return the current booking; a final status gives `409`; the manage endpoints share `BOOKING_RATE_LIMITER` under `manage:<ip>`. Also: `Referrer-Policy` / `X-Robots-Tag` headers in `next.config.ts`, the preloader no longer prints the full path (it would have shown the token), and `BookPageHero` takes optional text so the manage page reuses it. Bookings made before this step have no retrievable link (only the hash is stored). |
 | 2026-12-09 | UI fixes from the owner's review (same branch; the last two aren't booking-specific): the Hero's **Contact Us** is now a solid dark button (the translucent style looked disabled); the navbar **Book Now** pill is styled as the main action (brand colour, white text, calendar icon from `md`); the **Insured Tours (SLIC)** card on the home and About pages has an info badge in its top-right corner and a pointer cursor, so the details popup is discoverable (hover on desktop, tap on phones); the home page's **"Everything you need, included"** amenities are a 2-column grid on phones instead of a sideways-scrolling strip. |
 | 2026-12-08 | E3 testing fixes (owner's report): on desktop the calendar left empty space beside it; owner chose a **full-width calendar** (over putting fields next to it). `DateCalendar` now spans the form width: square cells on phones, fixed 48 px tall cells from `sm` up. Admin Bookings tab on phones: the filter chips and Refresh didn't fit on one line ("All" cut off, Refresh off-screen); below `sm` the filter icons are hidden (`SegmentedControl` `hideIconsOnMobile`) and Refresh is icon-only. |
 | 2026-12-08 | **E3 built:** `npx shadcn add calendar` (Base UI style) added `components/ui/calendar.tsx` and the `react-day-picker` dependency (v10; it brings `date-fns` itself, so that isn't a direct dependency). Fixed in the generated file: it imported `cn` from a package named `cn` instead of `@/lib/utils`. `button.tsx` was kept (not overwritten). New `components/shared/DateCalendar.tsx`: `YYYY-MM-DD` value ↔ local-noon `Date`, days before/after the booking range disabled, month navigation limited to the range, cells fill the width (min 32 px, ~37 px on a 375 px phone), selected day in brand colour, "Selected: Friday, 12 December 2026" line. Used on `/book` (the form card's padding is a little smaller below 400 px) and in the admin Reschedule form. The group keeps the `book-tourDate` id, so focus-on-error still lands on it. Lock file regenerated with npm 10 (see CI note in CLAUDE.md). |

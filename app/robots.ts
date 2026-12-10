@@ -5,8 +5,9 @@ import { SITE_URL } from "@/lib/seo";
  * Auto-generated robots.txt served at /robots.txt
  *
  * Allows crawlers on the public site and points them to the sitemap.
- * The admin panel and its API are blocked. /api/media/ stays crawlable so
- * gallery images can appear in image search.
+ * The admin panel and its API are blocked, and so are customer manage links
+ * (/booking/<token>). /api/media/ stays crawlable so gallery images can appear
+ * in image search.
  */
 export default function robots(): MetadataRoute.Robots {
   return {
@@ -14,7 +15,7 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "*",
         allow: "/",
-        disallow: ["/admin", "/api/admin/"],
+        disallow: ["/admin", "/api/admin/", "/booking/"],
       },
     ],
     sitemap: `${SITE_URL}/sitemap.xml`,

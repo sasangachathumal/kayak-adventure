@@ -51,12 +51,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: first, fields: result.errors }, { status: 400 });
   }
 
-  // 4. Save. The manage token is generated now so every booking has one; it is only ever
-  //    sent to the customer by email (step 5/6), never returned here.
+  // 4. Save. Only the token's hash is stored; the raw token exists only in the manage link,
+  //    returned here for the success screen (owner's choice, docs §6) and emailed in step 5.
+  //    The link uses the request's origin, so staging and previews link to themselves.
   try {
     const token = generateManageToken();
     const booking = await createBooking(result.value, await hashManageToken(token));
-    return NextResponse.json({ ok: true, ref: booking.ref });
+    const manageUrl = `${new URL(req.url).origin}/booking/${token}`;
+    return NextResponse.json(
+      { ok: true, ref: booking.ref, manageUrl },
+      { headers: { 'Cache-Control': 'no-store' } },
+    );
   } catch (err) {
     console.error('Booking request: saving failed', err);
     return NextResponse.json({ error: SAVE_FAILED }, { status: 500 });

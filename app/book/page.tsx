@@ -15,7 +15,7 @@ export const metadata: Metadata = buildMetadata({
   title: "Book a Tour | Kayak Adventure",
   description:
     "Request a guided kayaking tour on Rathgama Lagoon, Hikkaduwa, Sri Lanka. " +
-    "Choose a date and preferred time, and we'll confirm your start time by email.",
+    "Choose a date and preferred time, and we'll confirm your start time on WhatsApp or by email.",
   alternates: { canonical: "/book" },
   openGraph: {
     title: "Book a Tour | Kayak Adventure",

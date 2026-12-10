@@ -319,7 +319,7 @@ export default function BookingForm({ settings, turnstileSiteKey, minDate, maxDa
             </h2>
             <p className="font-sans text-[15px] text-zinc-600 leading-[1.7] max-w-md">
               Thank you, {v.name.trim()}. We&apos;ll check the conditions and confirm your start time and
-              price by email.
+              price on WhatsApp or by email.
             </p>
 
             <div className="w-full rounded-2xl bg-[#f7f6f3] border border-zinc-200/60 p-5 flex flex-col gap-3 text-left">
@@ -648,7 +648,7 @@ export default function BookingForm({ settings, turnstileSiteKey, minDate, maxDa
               <ol className="flex flex-col gap-4">
                 {[
                   ["Send your request", "Choose a date and a preferred time of day."],
-                  ["We confirm by email", "We check the weather and tides, then send your start time, tour length and price."],
+                  ["We confirm with you", "We check the weather and tides, then send your start time, tour length and price on WhatsApp or by email."],
                   ["Pay on arrival", "No online payment. Meet us at the lagoon and enjoy the paddle."],
                 ].map(([title, text], i) => (
                   <li key={title} className="flex gap-4">

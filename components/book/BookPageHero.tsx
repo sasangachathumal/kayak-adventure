@@ -22,7 +22,7 @@ export default function BookPageHero({
   text = (
     <>
       Tell us when you&apos;d like to come. We&apos;ll check the weather and tides, then confirm
-      your start time by email.
+      your start time on WhatsApp or by email.
     </>
   ),
 }: BookPageHeroProps) {

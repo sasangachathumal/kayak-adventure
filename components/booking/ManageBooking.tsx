@@ -24,7 +24,7 @@ const STATUS_STYLES: Record<BookingStatus, string> = {
 };
 
 const STATUS_TEXT: Record<BookingStatus, string> = {
-  pending: "We've received your request. We'll check the weather and tides, then confirm your start time and price by email.",
+  pending: "We've received your request. We'll check the weather and tides, then confirm your start time and price on WhatsApp or by email.",
   confirmed: "Your tour is confirmed. See you at the lagoon!",
   declined: "Sorry, we couldn't take this booking. Message us on WhatsApp and we'll help you find another date.",
   cancelled: "This booking is cancelled.",

@@ -39,9 +39,27 @@ export default function Navbar({ announcement, settings }: NavbarProps = {}) {
   const [scrolled, setScrolled] = useState(false);
   const lastScrollY = useRef(0);
   const ticking = useRef(false);
+  // The close animation's timer; cleared on reopen so a stale timer can't hide a reopened menu.
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearCloseTimer = () => {
+    if (closeTimer.current) {
+      clearTimeout(closeTimer.current);
+      closeTimer.current = null;
+    }
+  };
+
+  // On unmount: drop a pending close timer and release the scroll lock.
+  useEffect(() => {
+    return () => {
+      if (closeTimer.current) clearTimeout(closeTimer.current);
+      document.body.style.overflow = "";
+    };
+  }, []);
 
   // ─── Open / Close handlers ────────────────────────────────────────────────
   const handleOpen = () => {
+    clearCloseTimer();
     setMenuState("opening");
     document.body.style.overflow = "hidden";
     requestAnimationFrame(() => {
@@ -54,7 +72,11 @@ export default function Navbar({ announcement, settings }: NavbarProps = {}) {
   const handleClose = () => {
     setMenuState("closing");
     document.body.style.overflow = "";
-    setTimeout(() => setMenuState("closed"), 750);
+    clearCloseTimer();
+    closeTimer.current = setTimeout(() => {
+      closeTimer.current = null;
+      setMenuState("closed");
+    }, 750);
   };
 
   const isOpening = menuState === "opening";

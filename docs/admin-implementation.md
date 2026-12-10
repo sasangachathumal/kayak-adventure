@@ -11,7 +11,7 @@ This guide describes the current code and links to the source files rather than 
 - **Reads:** public pages are Server Components that call [lib/content.ts](../lib/content.ts) directly. They don't make HTTP requests to their own API.
 - **Writes:** every change goes through a protected route under `/api/admin/*`.
 - **Auth:** one admin password (`ADMIN_SECRET`) exchanged for a signed, HttpOnly session cookie (HMAC-SHA256 via Web Crypto, no extra dependencies). It's checked on the server in every protected route and on the admin page.
-- **Watermark:** images are watermarked in the browser (canvas) and converted to WebP before upload. Videos are uploaded as they are.
+- **Watermark:** images are scaled down to at most 2560 px on the longest edge, watermarked in the browser (canvas) and converted to WebP before upload. Videos are uploaded as they are.
 - **Runtime:** Next.js on Cloudflare Workers via `@opennextjs/cloudflare`. Bindings are accessed with `getCloudflareContext({ async: true })`, wrapped by `getEnv()` in [lib/cf.ts](../lib/cf.ts).
 
 ---
@@ -171,7 +171,7 @@ Every response has `X-Content-Type-Options: nosniff`. A stored type outside the 
 
 ### Watermark: [lib/watermark.ts](../lib/watermark.ts)
 
-`watermarkImage(file)` returns `{ blob, width, height }`. It draws a round white badge with `/logo-with-no-text.svg` plus a "KAYAK / A D V E N T U R E" wordmark, centred along the bottom and scaled to the image size, and exports WebP at quality 0.92. It waits for web fonts to load so the Permanent Marker font renders. Only the watermarked file is uploaded; the original never leaves the browser.
+`watermarkImage(file)` returns `{ blob, width, height }`. It first scales the photo so its longest edge is at most `MAX_IMAGE_EDGE` (2560 px, owner's choice 2026-12-10; full camera resolution made `/gallery` slow and could crash phones), then draws a round white badge with `/logo-with-no-text.svg` plus a "KAYAK / A D V E N T U R E" wordmark, centred along the bottom and scaled to the image size, and exports WebP at quality 0.92 (old Safari can't encode WebP and gives PNG; the upload card labels the file by `blob.type`). The bitmap and canvas are released straight after, so large batches don't run out of canvas memory. It waits for web fonts to load so the Permanent Marker font renders. Only the watermarked file is uploaded; the original never leaves the browser.
 
 ---
 

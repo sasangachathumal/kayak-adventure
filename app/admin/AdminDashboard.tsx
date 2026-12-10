@@ -61,9 +61,19 @@ export default function AdminDashboard({
     message: string;
   } | null>(null);
 
+  // One timer at a time, so an older toast's timer can't close a newer toast early.
+  const feedbackTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  React.useEffect(() => () => {
+    if (feedbackTimer.current) clearTimeout(feedbackTimer.current);
+  }, []);
+
   function showFeedback(type: 'success' | 'error', message: string) {
     setFeedback({ type, message });
-    setTimeout(() => setFeedback(null), 4500);
+    if (feedbackTimer.current) clearTimeout(feedbackTimer.current);
+    feedbackTimer.current = setTimeout(() => {
+      feedbackTimer.current = null;
+      setFeedback(null);
+    }, 4500);
   }
 
   async function handleLogout() {

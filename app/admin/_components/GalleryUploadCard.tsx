@@ -61,12 +61,17 @@ export default function GalleryUploadCard({
   const [isDragging, setIsDragging] = React.useState(false);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
-  // Clean up object URLs on unmount or item removal
+  // Revoke every preview URL on unmount only. Removing or clearing items revokes their own
+  // URLs below; revoking on every queue change would blank previews still on screen.
+  const queueRef = React.useRef<QueueItem[]>([]);
+  React.useEffect(() => {
+    queueRef.current = queue;
+  }, [queue]);
   React.useEffect(() => {
     return () => {
-      queue.forEach((item) => URL.revokeObjectURL(item.previewUrl));
+      queueRef.current.forEach((item) => URL.revokeObjectURL(item.previewUrl));
     };
-  }, [queue]);
+  }, []);
 
   function addFilesToQueue(files: FileList | File[]) {
     const newItems: QueueItem[] = Array.from(files).map((file) => ({
@@ -121,6 +126,13 @@ export default function GalleryUploadCard({
     });
   }
 
+  function clearAll() {
+    setQueue((prev) => {
+      prev.forEach((i) => URL.revokeObjectURL(i.previewUrl));
+      return [];
+    });
+  }
+
   function clearCompleted() {
     setQueue((prev) => {
       prev.filter((i) => i.status === 'done').forEach((i) => URL.revokeObjectURL(i.previewUrl));
@@ -156,7 +168,9 @@ export default function GalleryUploadCard({
           formData.set('height', item.span === 'tall' ? '1200' : '600');
         } else {
           const { blob, width, height } = await watermarkImage(item.file);
-          formData.set('file', new File([blob], 'watermarked.webp', { type: 'image/webp' }));
+          // Old Safari can't encode WebP and falls back to PNG, so label the file by what it is.
+          const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/jpeg' ? 'jpg' : 'webp';
+          formData.set('file', new File([blob], `watermarked.${ext}`, { type: blob.type || 'image/webp' }));
           formData.set('width', String(width));
           formData.set('height', String(height));
         }
@@ -475,7 +489,7 @@ export default function GalleryUploadCard({
               <button
                 type="button"
                 disabled={isProcessing || queue.length === 0}
-                onClick={() => setQueue([])}
+                onClick={clearAll}
                 className="px-4 py-2.5 rounded-xl text-xs font-semibold text-zinc-500 hover:text-zinc-800 hover:bg-zinc-100 transition-colors cursor-pointer disabled:opacity-40"
               >
                 Clear all

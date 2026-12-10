@@ -86,17 +86,17 @@ export default function GalleryGrid({ images }: GalleryGridProps) {
     setVisibleCount((prev) => Math.min(prev + step, images.length));
   };
 
-  // Lock body scroll when lightbox is open
+  // Lock body scroll while the lightbox is open. Only touches overflow while open, so it
+  // doesn't undo another lock (e.g. the Preloader's) when the page mounts.
+  const lightboxOpen = lightboxIndex !== null;
   React.useEffect(() => {
-    if (lightboxIndex !== null) {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "";
-    }
+    if (!lightboxOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     return () => {
-      document.body.style.overflow = "";
+      document.body.style.overflow = previous;
     };
-  }, [lightboxIndex]);
+  }, [lightboxOpen]);
 
   // Keyboard navigation for lightbox
   React.useEffect(() => {

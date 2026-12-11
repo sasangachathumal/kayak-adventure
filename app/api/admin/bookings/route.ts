@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isAuthed } from '@/lib/auth';
 import { bookingNotEnabled } from '@/lib/features';
-import { BOOKING_FILTERS, countPending, listBookings, type BookingFilter } from '@/lib/bookings/repo';
+import {
+  BOOKING_FILTERS,
+  countPending,
+  decodeBookingCursor,
+  listBookings,
+  type BookingFilter,
+} from '@/lib/bookings/repo';
 import { colomboToday } from '@/lib/bookings/dates';
 
 // GET /api/admin/bookings?filter=pending|upcoming|past|all&q=&cursor=
@@ -16,15 +22,18 @@ export async function GET(req: NextRequest) {
   if (!BOOKING_FILTERS.includes(filterParam as BookingFilter)) {
     return NextResponse.json({ error: 'Unknown filter.' }, { status: 400 });
   }
-  const cursor = Number(params.get('cursor') ?? 0);
+  const filter = filterParam as BookingFilter;
+  const cursor = params.get('cursor');
+  const after = cursor ? decodeBookingCursor(filter, cursor) : null;
+  if (cursor && !after) return NextResponse.json({ error: 'Invalid cursor.' }, { status: 400 });
 
   try {
     const [page, pending] = await Promise.all([
       listBookings({
-        filter: filterParam as BookingFilter,
+        filter,
         today: colomboToday(),
         q: params.get('q') ?? undefined,
-        cursor: Number.isInteger(cursor) && cursor >= 0 ? cursor : 0,
+        after,
       }),
       countPending(),
     ]);

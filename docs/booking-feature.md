@@ -219,7 +219,7 @@ The event is `cancelled` with actor `customer` (no reason). Both methods are rat
 
 ### Admin (every handler calls `isAuthed()` first → `401`)
 
-- **`GET /api/admin/bookings?filter=pending|upcoming|past|all&q=&cursor=`** returns `{ ok, items, nextCursor, counts: { pending } }`. Pages of 20; `cursor` is the offset returned as `nextCursor` (`null` = no more). `q` matches name, email or ref (case-insensitive; `%`/`_` are literal). Filters and order:
+- **`GET /api/admin/bookings?filter=pending|upcoming|past|all&q=&cursor=`** returns `{ ok, items, nextCursor, counts: { pending } }`. Pages of 20, keyset-paged: `cursor` is the opaque `nextCursor` of the previous page (the last row's sort values, base64url JSON; `null` = no more; a malformed one gives `400`). Every order ends with the booking id, so a booking arriving or changing status between pages doesn't duplicate or skip rows; the admin also drops any id it already shows (a booking rescheduled later can reappear). `q` matches name, email or ref (case-insensitive; `%`/`_` are literal). Filters and order:
   - `pending`: status pending, soonest tour date first;
   - `upcoming`: confirmed with tour date ≥ today, soonest first;
   - `past`: tour date < today (any status), or marked completed / no-show (which can be today), latest first;
@@ -464,6 +464,7 @@ Owner's decisions, 2026-12-08. A separate feature, built only after the booking 
 | 2026-12-03 | Initial design (Phase 1 + Phase 2 outline). |
 | 2026-12-05 | Step 1: staging environment added. The D1 binding is named `kayak_adventure_db` (matching the existing naming style) instead of `DB`. Resource IDs recorded in §3. Staging uses the same binding names as production. |
 | 2026-12-05 | Owner confirmed the defaults. D-A2 is now LKR by default, with USD/AUD/RUB selectable on confirm. D-A4 is now 6 months ahead. Reply-To and owner alerts use `hello@kayakadventure.lk`, forwarded via Email Routing. `SITE_URL` = `https://kayakadventure.lk`. Privacy note drafted. |
+| 2026-12-11 | Admin list paging is keyset-based instead of offset (§6): `listBookings({ after })` with `decodeBookingCursor()`; `nextCursor` is now an opaque string. Fixes duplicate or skipped rows on Load more. |
 | 2026-12-11 | Feature switches built ([feature-flags.md](feature-flags.md)): booking is gated by the developer's `FEATURE_ONLINE_BOOKING` Worker variable (default off; production launches off and is switched on after the Turnstile secret, [booking-setup.md B5](booking-setup.md)) and by the owner's switches `onlineBooking` (pause) and `customerCancel`. `toManageView()` takes `{ cancelOff, now }`; `ManageView` gains `cancelOff`. |
 | 2026-12-10 | Pre-production audit fixes: tighter email check (§9); the customer cancel is also guarded on `updated_at` (`transition(…, expectedUpdatedAt)`), so an owner reschedule between the read and the update gives a `409` instead of cancelling inside the 24 h cutoff. Site-wide security headers in `next.config.ts` (`/booking/*` keeps `no-referrer`). |
 | 2026-12-10 | Going to production without emails (owner's decision): customer text no longer promises email only. The /book description and hero, the success screen, the "How it works" step ("We confirm with you") and the manage page's pending text now say WhatsApp or email. |

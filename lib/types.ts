@@ -8,6 +8,9 @@ export interface CloudflareEnv {
   AUTH_SECRET: string;
   TURNSTILE_SITE_KEY: string;     // var (wrangler.jsonc), test key in .dev.vars
   TURNSTILE_SECRET_KEY?: string;  // secret; booking requests are rejected while it's missing
+  // Platform feature switches (lib/flags.ts): "on" / "off", set in the Cloudflare dashboard
+  // (kept across deploys by keep_vars). Missing = the feature's default (off).
+  FEATURE_ONLINE_BOOKING?: string;
 }
 
 export type GalleryItem = {

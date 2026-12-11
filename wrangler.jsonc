@@ -6,6 +6,10 @@
 	"compatibility_flags": [
 		"nodejs_compat"
 	],
+	// Keep variables added in the Cloudflare dashboard when CI deploys. The platform feature
+	// switches (FEATURE_*, docs/feature-flags.md) live only there: never add them to "vars"
+	// below, because a value in this file overrides the dashboard on every deploy.
+	"keep_vars": true,
 	"assets": {
 		"directory": ".open-next/assets",
 		"binding": "ASSETS"

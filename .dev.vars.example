@@ -7,3 +7,7 @@ AUTH_SECRET=generate-a-random-base64-string-via-openssl-rand-base64-32
 # These always pass. The real site keys in wrangler.jsonc don't work on localhost.
 TURNSTILE_SITE_KEY=1x00000000000000000000AA
 TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+
+# Platform feature switches (docs/feature-flags.md). In production and staging these are Worker
+# variables set in the Cloudflare dashboard; locally they come from here. Missing = off.
+FEATURE_ONLINE_BOOKING=on

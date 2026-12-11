@@ -1,6 +1,7 @@
 import { getEnv } from './cf';
 import type { GalleryItem, Testimonial, FAQItem, SiteSettings } from './types';
 import type { BookingSettings } from './bookings/types';
+import { resolveOwnerFlags, type OwnerFlags, type StoredOwnerFlags } from './flags';
 
 const GALLERY_KEY = 'gallery';
 const FEATURED_GALLERY_KEY = 'featured_gallery';
@@ -9,6 +10,8 @@ const FAQS_KEY = 'faqs';
 const SETTINGS_KEY = 'settings';
 // Admin-only (prices, message templates). Never read by public pages.
 const BOOKING_SETTINGS_KEY = 'booking_settings';
+// Owner's feature switches (lib/flags.ts). Platform features are Worker variables, not KV.
+const FEATURE_FLAGS_KEY = 'feature_flags';
 
 export const DEFAULT_FAQS: FAQItem[] = [
   {
@@ -132,6 +135,11 @@ export async function getBookingSettings(): Promise<BookingSettings> {
   return (await readOrNull<BookingSettings>(BOOKING_SETTINGS_KEY)) ?? {};
 }
 
+/** Owner's feature switches. Never saved or KV error → each switch's default (on). */
+export async function getOwnerFlags(): Promise<OwnerFlags> {
+  return resolveOwnerFlags(await readOrNull<StoredOwnerFlags>(FEATURE_FLAGS_KEY));
+}
+
 // ---- strict reads for admin writes (read-modify-write) ----
 // These throw on a KV error so a failed read can never be mistaken for an empty
 // list and written back over the real data.
@@ -151,6 +159,10 @@ export async function getTestimonialsForWrite(): Promise<Testimonial[]> {
 /** Never saved → DEFAULT_FAQS, so the owner's first edit starts from the defaults. */
 export async function getFAQsForWrite(): Promise<FAQItem[]> {
   return (await readStrict<FAQItem[]>(FAQS_KEY)) ?? DEFAULT_FAQS;
+}
+
+export async function getOwnerFlagsForWrite(): Promise<StoredOwnerFlags> {
+  return (await readStrict<StoredOwnerFlags>(FEATURE_FLAGS_KEY)) ?? {};
 }
 
 export async function getSiteSettingsForWrite(): Promise<SiteSettings> {
@@ -181,6 +193,10 @@ export async function saveSiteSettings(settings: SiteSettings): Promise<void> {
 
 export async function saveBookingSettings(settings: BookingSettings): Promise<void> {
   await write(BOOKING_SETTINGS_KEY, settings);
+}
+
+export async function saveOwnerFlags(flags: StoredOwnerFlags): Promise<void> {
+  await write(FEATURE_FLAGS_KEY, flags);
 }
 
 export function getContactLinks(settings?: Partial<SiteSettings>) {

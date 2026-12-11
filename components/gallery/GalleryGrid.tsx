@@ -24,6 +24,48 @@ interface GalleryGridProps {
   images: GalleryImage[];
 }
 
+/**
+ * Muted looping grid video that only plays while on screen (and not behind the lightbox).
+ * preload="metadata" so offscreen videos don't download until they first come into view.
+ */
+function GridVideo({ src, paused }: { src: string; paused: boolean }) {
+  const ref = React.useRef<HTMLVideoElement>(null);
+  const [onScreen, setOnScreen] = React.useState(false);
+
+  React.useEffect(() => {
+    const video = ref.current;
+    if (!video) return;
+    const observer = new IntersectionObserver(([entry]) => setOnScreen(entry.isIntersecting), {
+      threshold: 0.25,
+    });
+    observer.observe(video);
+    return () => observer.disconnect();
+  }, []);
+
+  React.useEffect(() => {
+    const video = ref.current;
+    if (!video) return;
+    if (onScreen && !paused) {
+      // play() rejects if interrupted by pause() or blocked by the browser; nothing to do then
+      video.play().catch(() => {});
+    } else {
+      video.pause();
+    }
+  }, [onScreen, paused]);
+
+  return (
+    <video
+      ref={ref}
+      src={src}
+      className="w-full h-full object-cover rounded-[16px] sm:rounded-[24px]"
+      muted
+      playsInline
+      loop
+      preload="metadata"
+    />
+  );
+}
+
 export default function GalleryGrid({ images }: GalleryGridProps) {
   const [loadedImages, setLoadedImages] = React.useState<Record<string, boolean>>({});
   const [preloaderDone, setPreloaderDone] = React.useState(() => {
@@ -154,14 +196,7 @@ export default function GalleryGrid({ images }: GalleryGridProps) {
                     {!preloaderDone ? (
                       <Skeleton className="absolute inset-0 w-full h-full bg-zinc-200/50 rounded-[16px] sm:rounded-[24px]" />
                     ) : img.type === "video" ? (
-                      <video
-                        src={img.src}
-                        className="w-full h-full object-cover rounded-[16px] sm:rounded-[24px]"
-                        muted
-                        playsInline
-                        loop
-                        autoPlay
-                      />
+                      <GridVideo src={img.src} paused={lightboxOpen} />
                     ) : (
                       <>
                         <Skeleton 

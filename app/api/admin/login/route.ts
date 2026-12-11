@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getEnv } from '@/lib/cf';
 import { createSession, safeEqual, SESSION_COOKIE, SESSION_MAX_AGE } from '@/lib/auth';
 import { clientIp, isRateLimited } from '@/lib/rate-limit';
+import { crossSiteForbidden, isCrossSite } from '@/lib/same-origin';
 
 export async function POST(req: NextRequest) {
+  if (isCrossSite(req)) return crossSiteForbidden();
   try {
     const env = await getEnv();
 

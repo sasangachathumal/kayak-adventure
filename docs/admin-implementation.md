@@ -115,6 +115,7 @@ R2 object keys:
 - `safeEqual()` compares the password in constant time using HMAC verify.
 - `isAuthed()` must be the first call in every protected route and in [app/admin/page.tsx](../app/admin/page.tsx).
 - The login route sets `httpOnly`, `sameSite: 'lax'`, and `secure` only over HTTPS (so it also works on `http://localhost`).
+- Every state-changing admin handler (`POST`/`PUT`/`PATCH`/`DELETE`, including login and logout) also calls `isCrossSite(req)` from [lib/same-origin.ts](../lib/same-origin.ts) right after `isAuthed()` and returns `403` when the browser marks the request as coming from another site (`Origin` host differs, or `Sec-Fetch-Site` is not `same-origin`/`none`). Requests with neither header are allowed. `GET`s and the `/admin` page aren't checked, so email deep links keep working. Add the check to every new mutating handler.
 - Login is rate limited per IP (`cf-connecting-ip`) through `LOGIN_RATE_LIMITER`: 5 attempts per minute, successful or not; after that it returns `429` with `Retry-After: 60`, and the login page shows the message. If the limiter call errors, the attempt is allowed and the error is logged (fail open). Limits are counted per Cloudflare location and are approximate.
 
 ### API routes

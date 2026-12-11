@@ -34,21 +34,23 @@ Read-only review: security, unused code, memory leaks and bugs, plus `npm audit`
 - [x] No upload size limits, and each upload was held in memory twice (Worker limit 128 MB); unbounded gallery width/height; testimonial `platform` not checked against the allowlist; no length caps on testimonial/FAQ text.
 - [x] Customer cancel only re-checked the status, so a reschedule between the read and the update could let a cancel through inside the 24 h cutoff (now guarded on `updated_at`).
 
+**Fixed 2026-12-11 (branch `fix/audit-items`)**
+- [x] `/gallery` videos played and looped offscreen and downloaded in full: now `preload="metadata"`, play only while on screen, paused behind the lightbox.
+- [x] Gallery reorder: a failed move restored the order captured at click time, and a reorder during an upload left the new item out of `orderedIds`. Saves now run in click order with the latest list; a failure undoes only that move.
+- [x] Admin Bookings "Load more" used OFFSET paging (duplicate or skipped rows): now keyset paging with an opaque cursor.
+- [x] Turnstile: no siteverify timeout, `action`/`hostname` not checked, and the form's script loader never retried after a failed load.
+- [x] Admin routes relied on `SameSite=Lax` only: state-changing requests now get an `Origin` / `Sec-Fetch-Site` check (`lib/same-origin.ts`, `403`).
+
 **Still open (security hardening)**
 - [ ] No Content-Security-Policy beyond `frame-ancestors` (needs testing with Turnstile, the Maps embed, inline styles and JSON-LD; start with report-only).
 - [ ] HSTS: turn on in the Cloudflare dashboard (SSL/TLS → Edge Certificates); owner.
-- [ ] Admin routes rely on `SameSite=Lax` only; add an `Origin` / `Sec-Fetch-Site` check on state-changing requests.
 - [ ] Sessions are stateless (8 h): logout only clears the cookie, and changing `ADMIN_SECRET` doesn't end sessions (rotating `AUTH_SECRET` does). The login limiter fails open and is per IP and per location, so a strong `ADMIN_SECRET` matters (production and staging, which is public on workers.dev).
-- [ ] Turnstile: `hostname`/`action` not checked, and the siteverify `fetch` has no timeout.
 - [ ] `/api/media/*` is `immutable` for a year, so a deleted photo can still be served from caches; any R2 key is public if known (by design, see above).
 - [ ] The manage page itself has no rate limit (the API does). It shares `BOOKING_RATE_LIMITER` (3/min) with the form, so quick retries can hit `429`.
 - [ ] When step 5 sends emails, build the manage link from a fixed `SITE_URL`, not the request origin.
 
 **Still open (bugs and performance)**
-- [ ] `/gallery` videos autoplay and loop even offscreen, without `preload="metadata"` or posters; there are no thumbnails, so the grid loads full images (now at most 2560 px).
-- [ ] Gallery reorder: a failed move restores a stale order captured at click time; a reorder during an upload leaves the new item out of `orderedIds`.
-- [ ] Admin Bookings "Load more" uses OFFSET paging, so a booking arriving in between can duplicate a row (duplicate React key).
-- [ ] `BookingForm` Turnstile loader: if the script fails once, the promise never settles on the next visit (no retry).
+- [ ] `/gallery` has no thumbnails or video posters, so the grid loads full images (at most 2560 px) and a video tile is blank until it starts.
 - [ ] Hydration: `new Date().getFullYear()` in the client `Footer`, and the calendar's "today" can differ between server (UTC) and Sri Lanka between 00:00 and 05:30.
 - [ ] Minor: `BookingForm` "Copied" timer not cleared; `GalleryPreview` image swap keeps running offscreen; switching gallery section mid-upload unmounts the queue (uploads continue, no progress shown).
 

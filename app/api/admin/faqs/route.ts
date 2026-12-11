@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isAuthed } from '@/lib/auth';
 import { getFAQsForWrite, saveFAQs } from '@/lib/content';
 import type { FAQItem } from '@/lib/types';
+import { crossSiteForbidden, isCrossSite } from '@/lib/same-origin';
 
 const unauthorized = () => NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
@@ -24,6 +25,7 @@ function textProblem(body: { question?: unknown; answer?: unknown }): NextRespon
 
 export async function POST(req: NextRequest) {
   if (!(await isAuthed())) return unauthorized();
+  if (isCrossSite(req)) return crossSiteForbidden();
   try {
     const body = (await req.json().catch(() => ({}))) as {
       question?: string;
@@ -55,6 +57,7 @@ export async function POST(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   if (!(await isAuthed())) return unauthorized();
+  if (isCrossSite(req)) return crossSiteForbidden();
   try {
     const body = (await req.json().catch(() => ({}))) as {
       id?: string;
@@ -94,6 +97,7 @@ export async function PUT(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   if (!(await isAuthed())) return unauthorized();
+  if (isCrossSite(req)) return crossSiteForbidden();
   try {
     const { id } = (await req.json().catch(() => ({ id: '' }))) as { id?: string };
     if (!id) return NextResponse.json({ error: 'Missing id' }, { status: 400 });
@@ -110,6 +114,7 @@ export async function DELETE(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   if (!(await isAuthed())) return unauthorized();
+  if (isCrossSite(req)) return crossSiteForbidden();
   try {
     const { orderedIds } = (await req.json().catch(() => ({}))) as { orderedIds?: string[] };
     if (!Array.isArray(orderedIds)) {

@@ -3,6 +3,7 @@ import { isAuthed } from '@/lib/auth';
 import { bookingNotEnabled } from '@/lib/features';
 import { getBookingSettings, saveBookingSettings } from '@/lib/content';
 import { parseBookingSettingsInput } from '@/lib/bookings/settings-input';
+import { crossSiteForbidden, isCrossSite } from '@/lib/same-origin';
 
 // Admin-only booking settings: suggested prices and message templates.
 // PUT replaces the whole object, so no read-modify-write is needed.
@@ -18,6 +19,7 @@ export async function GET() {
 
 export async function PUT(req: NextRequest) {
   if (!(await isAuthed())) return unauthorized();
+  if (isCrossSite(req)) return crossSiteForbidden();
   if (await bookingNotEnabled()) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   try {
     const body: unknown = await req.json().catch(() => null);

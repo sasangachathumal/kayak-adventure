@@ -12,6 +12,7 @@ import {
   tooLargeMessage,
 } from './media-types';
 import type { GalleryItem } from './types';
+import { crossSiteForbidden, isCrossSite } from './same-origin';
 
 // Shared admin CRUD handlers for gallery-style collections stored as a list in KV
 // with the files in R2. Used by /api/admin/gallery and /api/admin/featured-gallery.
@@ -40,6 +41,7 @@ export function createGalleryHandlers({ getList, saveList, r2Prefix, defaultAlt 
   // Upload a file to R2 and prepend it to the list
   async function POST(req: NextRequest) {
     if (!(await isAuthed())) return unauthorized();
+    if (isCrossSite(req)) return crossSiteForbidden();
     try {
       const env = await getEnv();
       const form = await req.formData();
@@ -97,6 +99,7 @@ export function createGalleryHandlers({ getList, saveList, r2Prefix, defaultAlt 
   // Update alt / span / hidden for one item
   async function PUT(req: NextRequest) {
     if (!(await isAuthed())) return unauthorized();
+    if (isCrossSite(req)) return crossSiteForbidden();
     try {
       const body = (await req.json().catch(() => ({}))) as {
         id?: string;
@@ -136,6 +139,7 @@ export function createGalleryHandlers({ getList, saveList, r2Prefix, defaultAlt 
   // delete fails, an unused file is left in R2 but the site never shows a broken item.
   async function DELETE(req: NextRequest) {
     if (!(await isAuthed())) return unauthorized();
+    if (isCrossSite(req)) return crossSiteForbidden();
     try {
       const env = await getEnv();
       const { id } = (await req.json().catch(() => ({ id: '' }))) as { id?: string };
@@ -157,6 +161,7 @@ export function createGalleryHandlers({ getList, saveList, r2Prefix, defaultAlt 
   // Reorder by orderedIds; items not listed keep their relative order at the end
   async function PATCH(req: NextRequest) {
     if (!(await isAuthed())) return unauthorized();
+    if (isCrossSite(req)) return crossSiteForbidden();
     try {
       const { orderedIds } = (await req.json().catch(() => ({}))) as { orderedIds?: string[] };
       if (!Array.isArray(orderedIds)) {

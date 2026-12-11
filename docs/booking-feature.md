@@ -217,9 +217,9 @@ All responses are `{ ok: true, ... }` or `{ error: string }` with a status code,
 
 The event is `cancelled` with actor `customer` (no reason). Both methods are rate limited on `BOOKING_RATE_LIMITER` under the key `manage:<ip>` (separate from `booking:<ip>`, same 3 per minute; fails open) and answer with `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. Owner notification of a customer cancel: email in step 5, push in §16.
 
-### Admin (every handler calls `isAuthed()` first → `401`)
+### Admin (every handler calls `isAuthed()` first → `401`; `PATCH`/`PUT`/`DELETE` also refuse cross-site requests → `403`, see [admin-implementation.md](admin-implementation.md))
 
-- **`GET /api/admin/bookings?filter=pending|upcoming|past|all&q=&cursor=`** returns `{ ok, items, nextCursor, counts: { pending } }`. Pages of 20; `cursor` is the offset returned as `nextCursor` (`null` = no more). `q` matches name, email or ref (case-insensitive; `%`/`_` are literal). Filters and order:
+- **`GET /api/admin/bookings?filter=pending|upcoming|past|all&q=&cursor=`** returns `{ ok, items, nextCursor, counts: { pending } }`. Pages of 20, keyset-paged: `cursor` is the opaque `nextCursor` of the previous page (the last row's sort values, base64url JSON; `null` = no more; a malformed one gives `400`). Every order ends with the booking id, so a booking arriving or changing status between pages doesn't duplicate or skip rows; the admin also drops any id it already shows (a booking rescheduled later can reappear). `q` matches name, email or ref (case-insensitive; `%`/`_` are literal). Filters and order:
   - `pending`: status pending, soonest tour date first;
   - `upcoming`: confirmed with tour date ≥ today, soonest first;
   - `past`: tour date < today (any status), or marked completed / no-show (which can be today), latest first;
@@ -319,7 +319,7 @@ Templates live in `lib/bookings/emails.ts` (pure functions returning `{ subject,
 
 ## 9. Security and privacy
 
-- **Turnstile** is verified **server-side** (`lib/turnstile.ts`, using `TURNSTILE_SECRET_KEY`). The client token alone is never trusted.
+- **Turnstile** is verified **server-side** (`lib/turnstile.ts`, using `TURNSTILE_SECRET_KEY`, 10 s timeout, fails closed). The client token alone is never trusted. The token must carry the widget's action `booking` (`TURNSTILE_BOOKING_ACTION`) and the request's own hostname, so a token solved on another site or widget is refused; both checks are skipped on localhost (the test keys report `example.com`). If the widget script fails to load, the next visit to `/book` downloads it again.
 - **Rate limits:** a `BOOKING_RATE_LIMITER` binding for create and manage (per IP, `cf-connecting-ip`). The existing `isRateLimited()` helper moves from the login route into `lib/rate-limit.ts` and is shared.
 - **Manage token:** 32 random bytes, base64url, in the link only. D1 stores its SHA-256 hash. Lookup is by hash (`getBookingByManageToken()`); anything that isn't 43 base64url characters is rejected before the query. The page and API never send a referrer and are never cached or indexed (§7).
 - **Admin:** `isAuthed()` first in every `/api/admin/bookings` handler. There are no action links that work without login.
@@ -464,6 +464,9 @@ Owner's decisions, 2026-12-08. A separate feature, built only after the booking 
 | 2026-12-03 | Initial design (Phase 1 + Phase 2 outline). |
 | 2026-12-05 | Step 1: staging environment added. The D1 binding is named `kayak_adventure_db` (matching the existing naming style) instead of `DB`. Resource IDs recorded in §3. Staging uses the same binding names as production. |
 | 2026-12-05 | Owner confirmed the defaults. D-A2 is now LKR by default, with USD/AUD/RUB selectable on confirm. D-A4 is now 6 months ahead. Reply-To and owner alerts use `hello@kayakadventure.lk`, forwarded via Email Routing. `SITE_URL` = `https://kayakadventure.lk`. Privacy note drafted. |
+| 2026-12-11 | State-changing admin requests (including the booking `PATCH`/`DELETE` and booking settings `PUT`) are refused with `403` when `Origin` / `Sec-Fetch-Site` show another site (`lib/same-origin.ts`). |
+| 2026-12-11 | Turnstile hardening (§9): siteverify has a 10 s timeout; the token's `action` (`booking`) and `hostname` (the request's host) are checked, except on localhost; the form's script loader retries after a failed load instead of waiting forever. |
+| 2026-12-11 | Admin list paging is keyset-based instead of offset (§6): `listBookings({ after })` with `decodeBookingCursor()`; `nextCursor` is now an opaque string. Fixes duplicate or skipped rows on Load more. |
 | 2026-12-11 | Feature switches built ([feature-flags.md](feature-flags.md)): booking is gated by the developer's `FEATURE_ONLINE_BOOKING` Worker variable (default off; production launches off and is switched on after the Turnstile secret, [booking-setup.md B5](booking-setup.md)) and by the owner's switches `onlineBooking` (pause) and `customerCancel`. `toManageView()` takes `{ cancelOff, now }`; `ManageView` gains `cancelOff`. |
 | 2026-12-10 | Pre-production audit fixes: tighter email check (§9); the customer cancel is also guarded on `updated_at` (`transition(…, expectedUpdatedAt)`), so an owner reschedule between the read and the update gives a `409` instead of cancelling inside the 24 h cutoff. Site-wide security headers in `next.config.ts` (`/booking/*` keeps `no-referrer`). |
 | 2026-12-10 | Going to production without emails (owner's decision): customer text no longer promises email only. The /book description and hero, the success screen, the "How it works" step ("We confirm with you") and the manage page's pending text now say WhatsApp or email. |

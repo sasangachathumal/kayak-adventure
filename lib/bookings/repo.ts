@@ -174,38 +174,68 @@ export async function listEvents(bookingId: string): Promise<BookingEvent[]> {
 export const BOOKING_FILTERS = ['pending', 'upcoming', 'past', 'all'] as const;
 export type BookingFilter = (typeof BOOKING_FILTERS)[number];
 
-const FILTER_SQL: Record<BookingFilter, { where: string; usesToday: boolean; order: string }> = {
+type SortKey = { sql: string; value: (row: BookingRow) => string | number };
+
+const KEY_TOUR_DATE: SortKey = { sql: 'tour_date', value: (r) => r.tour_date };
+const KEY_CREATED: SortKey = { sql: 'created_at', value: (r) => r.created_at };
+const KEY_TIME: SortKey = { sql: "COALESCE(confirmed_time, '')", value: (r) => r.confirmed_time ?? '' };
+const KEY_ID: SortKey = { sql: 'id', value: (r) => r.id };
+
+// Every order ends with `id`, so it is total and keyset paging never repeats or skips a row
+const FILTER_SQL: Record<BookingFilter, { where: string; usesToday: boolean; keys: SortKey[]; dir: 'ASC' | 'DESC' }> = {
   // Waiting for the owner, soonest tour first
-  pending: { where: "status = 'pending'", usesToday: false, order: 'tour_date ASC, created_at ASC' },
+  pending: { where: "status = 'pending'", usesToday: false, keys: [KEY_TOUR_DATE, KEY_CREATED, KEY_ID], dir: 'ASC' },
   // Confirmed and not yet past, soonest first
   upcoming: {
     where: "status = 'confirmed' AND tour_date >= ?",
     usesToday: true,
-    order: 'tour_date ASC, confirmed_time ASC, created_at ASC',
+    keys: [KEY_TOUR_DATE, KEY_TIME, KEY_CREATED, KEY_ID],
+    dir: 'ASC',
   },
   // Date passed, or already finished (completed / no-show, which can be today), latest first
   past: {
     where: "(tour_date < ? OR status IN ('completed', 'no_show'))",
     usesToday: true,
-    order: 'tour_date DESC, created_at DESC',
+    keys: [KEY_TOUR_DATE, KEY_CREATED, KEY_ID],
+    dir: 'DESC',
   },
   // Everything, newest request first
-  all: { where: '1 = 1', usesToday: false, order: 'created_at DESC' },
+  all: { where: '1 = 1', usesToday: false, keys: [KEY_CREATED, KEY_ID], dir: 'DESC' },
 };
 
 export const BOOKINGS_PAGE_SIZE = 20;
 
+/** Opaque Load-more cursor: the sort values of the last row on the page (base64url JSON). */
+function encodeCursor(values: (string | number)[]): string {
+  return btoa(JSON.stringify(values)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/** Returns null for a cursor that wasn't produced by this filter. */
+export function decodeBookingCursor(filter: BookingFilter, cursor: string): (string | number)[] | null {
+  if (cursor.length > 500) return null;
+  try {
+    const values: unknown = JSON.parse(atob(cursor.replace(/-/g, '+').replace(/_/g, '/')));
+    const keys = FILTER_SQL[filter].keys;
+    if (!Array.isArray(values) || values.length !== keys.length) return null;
+    if (!values.every((v) => typeof v === 'string' || typeof v === 'number')) return null;
+    return values as (string | number)[];
+  } catch {
+    return null;
+  }
+}
+
 /**
- * One page of the admin list. `cursor` is the offset returned as `nextCursor` by the previous
- * page (null when there are no more). `q` matches name, email or ref (case-insensitive).
+ * One page of the admin list (keyset paging). `after` is the decoded `nextCursor` of the
+ * previous page (see `decodeBookingCursor`); `nextCursor` is null when there are no more.
+ * `q` matches name, email or ref (case-insensitive).
  */
 export async function listBookings(opts: {
   filter: BookingFilter;
   today: string;
   q?: string;
-  cursor?: number;
-}): Promise<{ items: Booking[]; nextCursor: number | null }> {
-  const { where, usesToday, order } = FILTER_SQL[opts.filter];
+  after?: (string | number)[] | null;
+}): Promise<{ items: Booking[]; nextCursor: string | null }> {
+  const { where, usesToday, keys, dir } = FILTER_SQL[opts.filter];
   const conditions = [where];
   const values: unknown[] = usesToday ? [opts.today] : [];
 
@@ -217,16 +247,24 @@ export async function listBookings(opts: {
     values.push(pattern, pattern, pattern);
   }
 
-  const offset = Math.max(0, opts.cursor ?? 0);
+  const columns = keys.map((k) => k.sql).join(', ');
+  if (opts.after) {
+    // Row-value comparison: rows strictly after the previous page's last row in this order
+    conditions.push(`(${columns}) ${dir === 'ASC' ? '>' : '<'} (${keys.map(() => '?').join(', ')})`);
+    values.push(...opts.after);
+  }
+
+  const order = keys.map((k) => `${k.sql} ${dir}`).join(', ');
   const { results } = await (await db())
-    .prepare(`SELECT * FROM bookings WHERE ${conditions.join(' AND ')} ORDER BY ${order} LIMIT ? OFFSET ?`)
-    .bind(...values, BOOKINGS_PAGE_SIZE + 1, offset)
+    .prepare(`SELECT * FROM bookings WHERE ${conditions.join(' AND ')} ORDER BY ${order} LIMIT ?`)
+    .bind(...values, BOOKINGS_PAGE_SIZE + 1)
     .all<BookingRow>();
 
-  const hasMore = results.length > BOOKINGS_PAGE_SIZE;
+  const page = results.slice(0, BOOKINGS_PAGE_SIZE);
+  const last = page[page.length - 1];
   return {
-    items: results.slice(0, BOOKINGS_PAGE_SIZE).map(toBooking),
-    nextCursor: hasMore ? offset + BOOKINGS_PAGE_SIZE : null,
+    items: page.map(toBooking),
+    nextCursor: results.length > BOOKINGS_PAGE_SIZE && last ? encodeCursor(keys.map((k) => k.value(last))) : null,
   };
 }
 

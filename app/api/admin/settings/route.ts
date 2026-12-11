@@ -3,6 +3,7 @@ import { isAuthed } from '@/lib/auth';
 import { getSiteSettings, getSiteSettingsForWrite, saveSiteSettings } from '@/lib/content';
 import { parseSettingsInput, pickKnownSettings } from '@/lib/settings-input';
 import type { SiteSettings } from '@/lib/types';
+import { crossSiteForbidden, isCrossSite } from '@/lib/same-origin';
 
 const unauthorized = () => NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
@@ -19,6 +20,7 @@ export async function GET() {
 
 export async function PUT(req: NextRequest) {
   if (!(await isAuthed())) return unauthorized();
+  if (isCrossSite(req)) return crossSiteForbidden();
   try {
     const body: unknown = await req.json().catch(() => null);
     const input = parseSettingsInput(body);

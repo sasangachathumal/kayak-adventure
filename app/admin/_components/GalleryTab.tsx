@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { flushSync } from "react-dom";
 import {
   Search,
   X,
@@ -31,6 +32,21 @@ type GallerySection = "main" | "featured";
 type VisibilityFilter = "all" | "visible" | "hidden";
 type TypeFilter = "all" | "image" | "video";
 type SpanFilter = "all" | "tall";
+
+/** Moves one item a step towards the start or end; returns the same array if it can't move. */
+function moveItem(
+  list: GalleryItem[],
+  itemId: string,
+  direction: "prev" | "next",
+): GalleryItem[] {
+  const from = list.findIndex((i) => i.id === itemId);
+  const to = direction === "prev" ? from - 1 : from + 1;
+  if (from === -1 || to < 0 || to >= list.length) return list;
+  const next = [...list];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+  return next;
+}
 
 export default function GalleryTab({
   galleryList,
@@ -130,34 +146,45 @@ export default function GalleryTab({
     }
   }
 
-  async function handleMove(itemId: string, direction: "prev" | "next") {
-    const fromIndex = activeList.findIndex((i) => i.id === itemId);
-    if (fromIndex === -1) return;
-    const toIndex = direction === "prev" ? fromIndex - 1 : fromIndex + 1;
-    if (toIndex < 0 || toIndex >= activeList.length) return;
+  // Latest committed list, so a save sends the current order (including items uploaded
+  // since the click) rather than the order captured when the button was pressed.
+  const listRef = React.useRef(activeList);
+  React.useLayoutEffect(() => {
+    listRef.current = activeList;
+  }, [activeList]);
 
-    const reordered = [...activeList];
-    const [moved] = reordered.splice(fromIndex, 1);
-    reordered.splice(toIndex, 0, moved);
+  // Reorder saves run one at a time, in click order
+  const moveQueue = React.useRef<Promise<void>>(Promise.resolve());
 
-    // Optimistic update
-    setActiveList(reordered);
+  function handleMove(itemId: string, direction: "prev" | "next") {
+    if (moveItem(listRef.current, itemId, direction) === listRef.current) return;
 
-    try {
-      const res = await fetch(apiEndpoint, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderedIds: reordered.map((i) => i.id) }),
-      });
-      if (!res.ok) throw new Error("Reorder failed");
-      showFeedback("success", "Sequence updated.");
-    } catch (err: unknown) {
-      setActiveList(activeList); // Revert on failure
-      showFeedback(
-        "error",
-        err instanceof Error ? err.message : "Failed to save sequence",
-      );
-    }
+    // Optimistic update, committed now so listRef holds the new order
+    flushSync(() => setActiveList((prev) => moveItem(prev, itemId, direction)));
+    const orderedIds = listRef.current.map((i) => i.id);
+    const endpoint = apiEndpoint;
+    const setList = setActiveList;
+
+    moveQueue.current = moveQueue.current.then(async () => {
+      try {
+        const res = await fetch(endpoint, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderedIds }),
+        });
+        if (!res.ok) throw new Error("Reorder failed");
+        showFeedback("success", "Sequence updated.");
+      } catch (err: unknown) {
+        // Undo only this move; later moves (and uploads) stay
+        setList((prev) =>
+          moveItem(prev, itemId, direction === "prev" ? "next" : "prev"),
+        );
+        showFeedback(
+          "error",
+          err instanceof Error ? err.message : "Failed to save sequence",
+        );
+      }
+    });
   }
 
   // Filtered gallery items computation

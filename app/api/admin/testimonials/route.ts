@@ -5,6 +5,7 @@ import { getTestimonialsForWrite, saveTestimonials } from '@/lib/content';
 import { deleteFileBestEffort } from '@/lib/r2';
 import { MAX_AVATAR_BYTES, extensionFor, isAvatarType, normalizeMimeType, tooLargeMessage } from '@/lib/media-types';
 import type { Testimonial, TestimonialPlatform } from '@/lib/types';
+import { crossSiteForbidden, isCrossSite } from '@/lib/same-origin';
 
 const unauthorized = () => NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 const unsupportedAvatar = () =>
@@ -67,6 +68,7 @@ async function uploadAvatar(bucket: R2Bucket, avatar: File): Promise<string> {
 // Create. The id is always generated here; any client-sent id is ignored.
 export async function POST(req: NextRequest) {
   if (!(await isAuthed())) return unauthorized();
+  if (isCrossSite(req)) return crossSiteForbidden();
   try {
     const env = await getEnv();
     const form = await req.formData();
@@ -112,6 +114,7 @@ export async function POST(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   if (!(await isAuthed())) return unauthorized();
+  if (isCrossSite(req)) return crossSiteForbidden();
   try {
     const env = await getEnv();
     const contentType = req.headers.get('content-type') || '';
@@ -205,6 +208,7 @@ export async function PUT(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   if (!(await isAuthed())) return unauthorized();
+  if (isCrossSite(req)) return crossSiteForbidden();
   try {
     const env = await getEnv();
     const { id } = (await req.json().catch(() => ({ id: '' }))) as { id?: string };
@@ -226,6 +230,7 @@ export async function DELETE(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   if (!(await isAuthed())) return unauthorized();
+  if (isCrossSite(req)) return crossSiteForbidden();
   try {
     const { orderedIds } = (await req.json().catch(() => ({}))) as { orderedIds?: string[] };
     if (!Array.isArray(orderedIds)) {

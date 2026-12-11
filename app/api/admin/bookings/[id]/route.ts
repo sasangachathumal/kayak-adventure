@@ -3,6 +3,7 @@ import { isAuthed } from '@/lib/auth';
 import { bookingNotEnabled } from '@/lib/features';
 import { deleteBooking, getBookingById, listEvents, transition } from '@/lib/bookings/repo';
 import { validateOwnerAction } from '@/lib/bookings/validation';
+import { crossSiteForbidden, isCrossSite } from '@/lib/same-origin';
 
 // One booking (docs/booking-feature.md §6). Every handler checks isAuthed() first.
 //   GET    → { ok, booking, events }
@@ -33,6 +34,7 @@ export async function GET(_req: NextRequest, { params }: Context) {
 
 export async function PATCH(req: NextRequest, { params }: Context) {
   if (!(await isAuthed())) return unauthorized();
+  if (isCrossSite(req)) return crossSiteForbidden();
   if (await bookingNotEnabled()) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   const { id } = await params;
   const body = await req.json().catch(() => null);
@@ -61,8 +63,9 @@ export async function PATCH(req: NextRequest, { params }: Context) {
   }
 }
 
-export async function DELETE(_req: NextRequest, { params }: Context) {
+export async function DELETE(req: NextRequest, { params }: Context) {
   if (!(await isAuthed())) return unauthorized();
+  if (isCrossSite(req)) return crossSiteForbidden();
   if (await bookingNotEnabled()) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   const { id } = await params;
   try {

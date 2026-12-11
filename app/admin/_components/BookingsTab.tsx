@@ -22,12 +22,12 @@ const EMPTY_TEXT: Record<Filter, string> = {
 type ListResponse = {
   ok?: boolean;
   items?: Booking[];
-  nextCursor?: number | null;
+  nextCursor?: string | null;
   counts?: { pending: number };
   error?: string;
 };
 
-type ListState = { key: string; items: Booking[]; nextCursor: number | null; error: string | null };
+type ListState = { key: string; items: Booking[]; nextCursor: string | null; error: string | null };
 
 interface BookingsTabProps {
   showFeedback: (type: 'success' | 'error', message: string) => void;
@@ -57,10 +57,10 @@ export default function BookingsTab({ showFeedback, onPendingCount, openBookingI
   }, [search]);
 
   const fetchPage = React.useCallback(
-    async (cursor: number): Promise<ListResponse> => {
+    async (cursor: string | null): Promise<ListResponse> => {
       const params = new URLSearchParams({ filter });
       if (query) params.set('q', query);
-      if (cursor) params.set('cursor', String(cursor));
+      if (cursor) params.set('cursor', cursor);
       const res = await fetch(`/api/admin/bookings?${params}`, { cache: 'no-store' });
       const data = (await res.json().catch(() => ({}))) as ListResponse;
       if (!res.ok || !data.ok) throw new Error(data.error || 'Could not load bookings.');
@@ -73,7 +73,7 @@ export default function BookingsTab({ showFeedback, onPendingCount, openBookingI
   // First page whenever the filter, search or refresh counter changes
   React.useEffect(() => {
     let cancelled = false;
-    fetchPage(0)
+    fetchPage(null)
       .then((data) => {
         if (!cancelled) setList({ key, items: data.items ?? [], nextCursor: data.nextCursor ?? null, error: null });
       })
@@ -94,7 +94,12 @@ export default function BookingsTab({ showFeedback, onPendingCount, openBookingI
       const data = await fetchPage(list.nextCursor);
       setList((prev) =>
         prev && prev.key === key
-          ? { ...prev, items: [...prev.items, ...(data.items ?? [])], nextCursor: data.nextCursor ?? null }
+          ? {
+              ...prev,
+              // Skip anything already shown (e.g. a booking edited between pages)
+              items: [...prev.items, ...(data.items ?? []).filter((b) => !prev.items.some((p) => p.id === b.id))],
+              nextCursor: data.nextCursor ?? null,
+            }
           : prev,
       );
     } catch (err: unknown) {

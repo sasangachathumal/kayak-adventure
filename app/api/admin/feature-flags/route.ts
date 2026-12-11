@@ -4,6 +4,7 @@ import { getOwnerFlags, getOwnerFlagsForWrite, saveOwnerFlags } from '@/lib/cont
 import { getPlatformFeatures } from '@/lib/features';
 import { OWNER_FLAGS, resolveOwnerFlags } from '@/lib/flags';
 import { parseOwnerFlagInput } from '@/lib/flags-input';
+import { crossSiteForbidden, isCrossSite } from '@/lib/same-origin';
 
 // The owner's feature switches (docs/feature-flags.md).
 //   GET                    → { ok, platform, owner }
@@ -20,6 +21,7 @@ export async function GET() {
 
 export async function PUT(req: NextRequest) {
   if (!(await isAuthed())) return unauthorized();
+  if (isCrossSite(req)) return crossSiteForbidden();
   try {
     const input = parseOwnerFlagInput(await req.json().catch(() => null));
     if (!input.ok) return NextResponse.json({ error: input.error }, { status: 400 });

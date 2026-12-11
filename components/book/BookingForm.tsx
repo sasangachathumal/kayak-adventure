@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { getContactLinks } from "@/lib/content";
 import { COUNTRIES } from "@/lib/countries";
 import type { SiteSettings } from "@/lib/types";
-import { TIME_WINDOWS, TIME_WINDOW_LABELS, type TimeWindow } from "@/lib/bookings/types";
+import { TIME_WINDOWS, TIME_WINDOW_LABELS, TURNSTILE_BOOKING_ACTION, type TimeWindow } from "@/lib/bookings/types";
 import { formatTourDate, guestsLabel } from "@/lib/bookings/format";
 import {
   LARGE_GROUP_SIZE,
@@ -35,19 +35,28 @@ declare global {
 }
 const TURNSTILE_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 
+// One load shared by every mount; cleared on failure so the next visit retries.
+let turnstileLoad: Promise<TurnstileApi> | null = null;
+
 function loadTurnstile(): Promise<TurnstileApi> {
-  return new Promise((resolve, reject) => {
-    if (window.turnstile) return resolve(window.turnstile);
-    let script = document.querySelector<HTMLScriptElement>(`script[src="${TURNSTILE_SRC}"]`);
-    if (!script) {
-      script = document.createElement("script");
-      script.src = TURNSTILE_SRC;
-      script.async = true;
-      document.head.appendChild(script);
-    }
-    script.addEventListener("load", () => (window.turnstile ? resolve(window.turnstile) : reject()));
-    script.addEventListener("error", () => reject());
+  if (window.turnstile) return Promise.resolve(window.turnstile);
+  if (turnstileLoad) return turnstileLoad;
+  turnstileLoad = new Promise<TurnstileApi>((resolve, reject) => {
+    // Drop any earlier tag (e.g. one that failed) and start a fresh download
+    document.querySelector(`script[src="${TURNSTILE_SRC}"]`)?.remove();
+    const script = document.createElement("script");
+    script.src = TURNSTILE_SRC;
+    script.async = true;
+    const fail = () => {
+      script.remove();
+      turnstileLoad = null;
+      reject(new Error("Turnstile failed to load"));
+    };
+    script.addEventListener("load", () => (window.turnstile ? resolve(window.turnstile) : fail()));
+    script.addEventListener("error", fail);
+    document.head.appendChild(script);
   });
+  return turnstileLoad;
 }
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
@@ -197,6 +206,7 @@ export default function BookingForm({ settings, turnstileSiteKey, minDate, maxDa
         if (cancelled || !turnstileRef.current || widgetId.current) return;
         widgetId.current = ts.render(turnstileRef.current, {
           sitekey: turnstileSiteKey,
+          action: TURNSTILE_BOOKING_ACTION,
           theme: "light",
           callback: (token: string) => {
             setTurnstileToken(token);

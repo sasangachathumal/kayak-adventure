@@ -10,6 +10,12 @@
 	// switches (FEATURE_*, docs/feature-flags.md) live only there: never add them to "vars"
 	// below, because a value in this file overrides the dashboard on every deploy.
 	"keep_vars": true,
+	// Workers Logs, also turned on in the dashboard. Kept here so CI deploys don't switch it off.
+	// Inherited by env.staging unless overridden (staging sets it to false).
+	"observability": {
+		"enabled": true,
+		"head_sampling_rate": 1
+	},
 	"assets": {
 		"directory": ".open-next/assets",
 		"binding": "ASSETS"
@@ -71,6 +77,9 @@
 		"staging": {
 			"workers_dev": true,
 			"preview_urls": true,
+			"observability": {
+				"enabled": false
+			},
 			"assets": {
 				"directory": ".open-next/assets",
 				"binding": "ASSETS"

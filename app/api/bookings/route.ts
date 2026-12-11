@@ -3,6 +3,7 @@ import { getEnv } from '@/lib/cf';
 import { clientIp, isRateLimited } from '@/lib/rate-limit';
 import { verifyTurnstile } from '@/lib/turnstile';
 import { validateBookingRequest } from '@/lib/bookings/validation';
+import { TURNSTILE_BOOKING_ACTION } from '@/lib/bookings/types';
 import { generateManageToken, hashManageToken } from '@/lib/bookings/tokens';
 import { createBooking } from '@/lib/bookings/repo';
 import { getFeatureState, ownerFlagOn } from '@/lib/features';
@@ -51,7 +52,12 @@ export async function POST(req: NextRequest) {
   }
 
   // 2. Turnstile, verified with Cloudflare (single-use token).
-  if (!(await verifyTurnstile(env.TURNSTILE_SECRET_KEY, body.turnstileToken, ip))) {
+  const turnstileOk = await verifyTurnstile(env.TURNSTILE_SECRET_KEY, body.turnstileToken, {
+    action: TURNSTILE_BOOKING_ACTION,
+    hostname: req.nextUrl.hostname,
+    remoteIp: ip,
+  });
+  if (!turnstileOk) {
     return NextResponse.json(
       { error: 'The security check failed or expired. Please try again.', fields: { turnstile: true } },
       { status: 400 },

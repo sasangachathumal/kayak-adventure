@@ -16,6 +16,9 @@ export const TIME_WINDOW_LABELS: Record<TimeWindow, string> = {
   flexible: 'Flexible',
 };
 
+/** Turnstile `action` set by the booking form's widget and required by the server check. */
+export const TURNSTILE_BOOKING_ACTION = 'booking';
+
 export const CURRENCIES = ['LKR', 'USD', 'AUD', 'RUB'] as const;
 export type Currency = (typeof CURRENCIES)[number];
 export const DEFAULT_CURRENCY: Currency = 'LKR';

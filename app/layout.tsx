@@ -1,8 +1,10 @@
-import { DEFAULT_SEO, localBusinessJsonLd } from "@/lib/seo";
+import { getSiteSettings } from "@/lib/content";
+import { getPlatformFeatures } from "@/lib/features";
+import { FeaturesProvider } from "@/components/shared/FeaturesProvider";
+import { DEFAULT_SEO, buildLocalBusinessJsonLd } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 import type { Metadata } from "next";
 import {
-  Geist,
   Geist_Mono,
   Inter,
   Permanent_Marker,
@@ -14,11 +16,7 @@ import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
+// Monospace font, used via Tailwind's `font-mono` (mapped in globals.css)
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
@@ -40,11 +38,16 @@ const permanentMarker = Permanent_Marker({
 export const metadata: Metadata = DEFAULT_SEO;
 
 // ─── Layout ───────────────────────────────────────────────────────────────────
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // Neither throws: settings fall back to DEFAULT_SETTINGS, features to off
+  const [settings, features] = await Promise.all([getSiteSettings(), getPlatformFeatures()]);
+  // Escape "<" so admin-edited values can't close the <script> tag
+  const jsonLd = JSON.stringify(buildLocalBusinessJsonLd(settings)).replace(/</g, "\\u003c");
+
   return (
     <html
       lang="en"
@@ -52,7 +55,6 @@ export default function RootLayout({
         "h-full",
         "scroll-smooth",
         "antialiased",
-        geistSans.variable,
         geistMono.variable,
         inter.variable,
         playfairDisplay.variable,
@@ -64,14 +66,11 @@ export default function RootLayout({
         {/* ── JSON-LD Structured Data ─────────────────────────────────────── */}
         <script
           type="application/ld+json"
-          // Next.js will HTML-escape this automatically
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify(localBusinessJsonLd),
-          }}
+          dangerouslySetInnerHTML={{ __html: jsonLd }}
         />
       </head>
       <body className="min-h-full flex flex-col">
-        {children}
+        <FeaturesProvider value={features}>{children}</FeaturesProvider>
       </body>
     </html>
   );

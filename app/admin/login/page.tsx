@@ -2,15 +2,22 @@
 
 import * as React from 'react';
 import Image from 'next/image';
-import { useRouter } from 'next/navigation';
 import { Lock, ArrowRight, Loader2, Eye, EyeOff } from 'lucide-react';
+
+/**
+ * Where to go after logging in. Only admin pages on this site (e.g. /admin?booking=<id> from an
+ * owner email) are allowed, so the ?next= parameter can't redirect anywhere else.
+ */
+function safeNext(next: string | null): string {
+  if (!next || !/^\/admin(\?[\w=&%-]*)?$/.test(next)) return '/admin';
+  return next;
+}
 
 export default function AdminLoginPage() {
   const [password, setPassword] = React.useState('');
   const [showPassword, setShowPassword] = React.useState(false);
   const [error, setError] = React.useState('');
   const [loading, setLoading] = React.useState(false);
-  const router = useRouter();
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -24,7 +31,7 @@ export default function AdminLoginPage() {
         body: JSON.stringify({ password }),
       });
       if (res.ok) {
-        window.location.href = '/admin';
+        window.location.href = safeNext(new URLSearchParams(window.location.search).get('next'));
       } else {
         const data = (await res.json().catch(() => ({}))) as { error?: string };
         setError(data.error || 'Invalid password');

@@ -3,9 +3,10 @@
 import Link from "next/link";
 import Section from "../shared/Section";
 import Reveal from "../shared/Reveal";
-import { Phone, Mail, Clock, Globe, ArrowUpRight } from "lucide-react";
+import { Phone, Mail, Clock, Globe, ArrowUpRight, CalendarCheck } from "lucide-react";
 import type { SiteSettings } from "@/lib/types";
 import { getContactLinks } from "@/lib/content";
+import { useFeatures } from "../shared/FeaturesProvider";
 
 // ─── WhatsApp SVG icon (inline, matching Footer pattern) ───────────────────────
 const WhatsAppIcon = ({ className = "size-5" }: { className?: string }) => (
@@ -27,8 +28,18 @@ interface ContactDetailsProps {
 
 export default function ContactDetails({ settings }: ContactDetailsProps) {
   const contact = getContactLinks(settings);
+  const features = useFeatures();
 
-  const channels = [
+  const allChannels = [
+    {
+      id: "book",
+      icon: CalendarCheck,
+      label: "Book Online",
+      value: "Request a tour",
+      sub: "Pick a date and time — we'll confirm the details with you",
+      href: "/book",
+      external: false,
+    },
     {
       id: "whatsapp",
       icon: WhatsAppIcon,
@@ -75,6 +86,8 @@ export default function ContactDetails({ settings }: ContactDetailsProps) {
       external: false,
     },
   ];
+  // The Book Online card only when online booking is enabled on the site
+  const channels = features.onlineBooking ? allChannels : allChannels.filter((c) => c.id !== "book");
 
   return (
     <Section

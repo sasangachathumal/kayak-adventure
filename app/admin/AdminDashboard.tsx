@@ -3,35 +3,66 @@
 import * as React from 'react';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
 import type { GalleryItem, Testimonial, FAQItem, SiteSettings } from '@/lib/types';
+import type { BookingSettings } from '@/lib/bookings/types';
+import type { OwnerFlags, PlatformFeatures } from '@/lib/flags';
 import AdminHeader from './_components/AdminHeader';
 import { AdminMobileNav, type AdminTab } from './_components/AdminTabs';
 import GalleryTab from './_components/GalleryTab';
 import TestimonialsTab from './_components/TestimonialsTab';
 import FAQsTab from './_components/FAQsTab';
 import SettingsTab from './_components/SettingsTab';
+import BookingsTab from './_components/BookingsTab';
 
 interface AdminDashboardProps {
+  /** Pending bookings, for the tab badge */
+  pendingBookings: number;
+  /** From /admin?booking=<id> (owner email link): open this booking's details */
+  openBookingId: string | null;
   gallery: GalleryItem[];
   featuredGallery: GalleryItem[];
   testimonials: Testimonial[];
+  /** Whether a testimonials list has ever been saved (see getTestimonialsForSite) */
+  testimonialsSaved: boolean;
   faqs: FAQItem[];
   settings: SiteSettings;
+  /** Admin-only: suggested prices and message templates */
+  bookingSettings: BookingSettings;
+  /** Feature switches: the developer's (platform) and the owner's */
+  platform: PlatformFeatures;
+  ownerFlags: OwnerFlags;
 }
 
 export default function AdminDashboard({
   gallery: initialGallery,
   featuredGallery: initialFeaturedGallery,
   testimonials: initialTestimonials,
+  testimonialsSaved: initialTestimonialsSaved,
   faqs: initialFaqs,
   settings: initialSettings,
+  bookingSettings: initialBookingSettings,
+  pendingBookings: initialPendingBookings,
+  openBookingId,
+  platform,
+  ownerFlags: initialOwnerFlags,
 }: AdminDashboardProps) {
-  const [tab, setTab] = React.useState<AdminTab>('gallery');
+  // No Bookings tab when online booking isn't enabled on the site (developer's switch)
+  const bookingEnabled = platform.onlineBooking;
+  const hiddenTabs: AdminTab[] = bookingEnabled ? [] : ['bookings'];
+  const [tab, setTab] = React.useState<AdminTab>(bookingEnabled ? 'bookings' : 'gallery');
+  const [ownerFlags, setOwnerFlags] = React.useState<OwnerFlags>(initialOwnerFlags);
+  const [pendingBookings, setPendingBookings] = React.useState(initialPendingBookings);
+  const badges = { bookings: pendingBookings };
 
   const [galleryList, setGalleryList] = React.useState<GalleryItem[]>(initialGallery);
   const [featuredGalleryList, setFeaturedGalleryList] = React.useState<GalleryItem[]>(initialFeaturedGallery);
   const [testimonialsList, setTestimonialsList] = React.useState<Testimonial[]>(initialTestimonials);
+  // Items only appear in the list after a successful save, so a non-empty list means
+  // a list now exists in KV (adjusting state during render is React's recommended pattern).
+  const [testimonialsSaved, setTestimonialsSaved] = React.useState(initialTestimonialsSaved);
+  if (!testimonialsSaved && testimonialsList.length > 0) setTestimonialsSaved(true);
   const [faqsList, setFaqsList] = React.useState<FAQItem[]>(initialFaqs);
   const [settings, setSettings] = React.useState<SiteSettings>(initialSettings);
+  const [bookingSettings, setBookingSettings] = React.useState<BookingSettings>(initialBookingSettings);
 
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
 
@@ -40,9 +71,19 @@ export default function AdminDashboard({
     message: string;
   } | null>(null);
 
+  // One timer at a time, so an older toast's timer can't close a newer toast early.
+  const feedbackTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  React.useEffect(() => () => {
+    if (feedbackTimer.current) clearTimeout(feedbackTimer.current);
+  }, []);
+
   function showFeedback(type: 'success' | 'error', message: string) {
     setFeedback({ type, message });
-    setTimeout(() => setFeedback(null), 4500);
+    if (feedbackTimer.current) clearTimeout(feedbackTimer.current);
+    feedbackTimer.current = setTimeout(() => {
+      feedbackTimer.current = null;
+      setFeedback(null);
+    }, 4500);
   }
 
   async function handleLogout() {
@@ -56,6 +97,8 @@ export default function AdminDashboard({
         activeTab={tab}
         onTabChange={setTab}
         onLogout={handleLogout}
+        badges={badges}
+        hiddenTabs={hiddenTabs}
       />
 
       <main className="max-w-[1440px] mx-auto px-4 sm:px-8 md:px-16 py-6 sm:py-8">
@@ -68,6 +111,14 @@ export default function AdminDashboard({
 
         {/* Animated Tab content */}
         <div key={tab} className="animate-in fade-in-50 slide-in-from-bottom-2 duration-300 ease-out">
+          {tab === 'bookings' && bookingEnabled && (
+            <BookingsTab
+              showFeedback={showFeedback}
+              onPendingCount={setPendingBookings}
+              openBookingId={openBookingId}
+              bookingSettings={bookingSettings}
+            />
+          )}
           {tab === 'gallery' && (
             <GalleryTab
               galleryList={galleryList}
@@ -83,6 +134,7 @@ export default function AdminDashboard({
             <TestimonialsTab
               testimonialsList={testimonialsList}
               setTestimonialsList={setTestimonialsList}
+              hasSavedList={testimonialsSaved}
               showFeedback={showFeedback}
               deletingId={deletingId}
               setDeletingId={setDeletingId}
@@ -99,6 +151,11 @@ export default function AdminDashboard({
             <SettingsTab
               settings={settings}
               setSettings={setSettings}
+              bookingSettings={bookingSettings}
+              setBookingSettings={setBookingSettings}
+              platform={platform}
+              ownerFlags={ownerFlags}
+              setOwnerFlags={setOwnerFlags}
               showFeedback={showFeedback}
             />
           )}
@@ -106,7 +163,7 @@ export default function AdminDashboard({
       </main>
 
       {/* Mobile Bottom Navigation Bar */}
-      <AdminMobileNav activeTab={tab} onTabChange={setTab} />
+      <AdminMobileNav activeTab={tab} onTabChange={setTab} badges={badges} hiddenTabs={hiddenTabs} />
 
       {/* Feedback toast */}
       {feedback && (

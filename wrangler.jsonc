@@ -6,10 +6,24 @@
 	"compatibility_flags": [
 		"nodejs_compat"
 	],
+	// Keep variables added in the Cloudflare dashboard when CI deploys. The platform feature
+	// switches (FEATURE_*, docs/feature-flags.md) live only there: never add them to "vars"
+	// below, because a value in this file overrides the dashboard on every deploy.
+	"keep_vars": true,
+	// Workers Logs, also turned on in the dashboard. Kept here so CI deploys don't switch it off.
+	// Inherited by env.staging unless overridden (staging sets it to false).
+	"observability": {
+		"enabled": true,
+		"head_sampling_rate": 1
+	},
 	"assets": {
 		"directory": ".open-next/assets",
 		"binding": "ASSETS"
 	},
+
+	// ---- Production (top level) ----
+	// Bindings are NOT inherited by environments: every binding below must also be
+	// declared in env.staging, pointing at the staging resources (same binding names).
 	"kv_namespaces": [
 		{
 			"binding": "kayak_CMS_KV",
@@ -22,5 +36,94 @@
 			"bucket_name": "kayak-adventure-gallery",
 			"binding": "kayak_adventure_gallery"
 		}
-	]
+	],
+	"ratelimits": [
+		{
+			// Admin login: 5 attempts per IP per minute (app/api/admin/login/route.ts)
+			"name": "LOGIN_RATE_LIMITER",
+			"namespace_id": "1001",
+			"simple": {
+				"limit": 5,
+				"period": 60
+			}
+		},
+		{
+			// Booking requests: 3 per IP per minute (app/api/bookings/route.ts)
+			"name": "BOOKING_RATE_LIMITER",
+			"namespace_id": "1002",
+			"simple": {
+				"limit": 3,
+				"period": 60
+			}
+		}
+	],
+	// Plain (non-secret) values. Secret TURNSTILE_SECRET_KEY is set with `wrangler secret put`.
+	// .dev.vars overrides these locally (Turnstile test keys, see .dev.vars.example).
+	"vars": {
+		"TURNSTILE_SITE_KEY": "0x4AAAAAAGgAafhYBgAjACzd"
+	},
+	"d1_databases": [
+		{
+			// Bookings (docs/booking-feature.md). Used from delivery step 2.
+			"binding": "kayak_adventure_db",
+			"database_name": "kayak-adventure-db",
+			"database_id": "dfb890c4-8d91-49ea-a2af-ef2152b63bff"
+		}
+	],
+
+	"env": {
+		// ---- Staging: Worker "kayak-adventure-staging", used by PR previews ----
+		// Deploy: npx opennextjs-cloudflare build && npx wrangler deploy --env staging
+		"staging": {
+			"workers_dev": true,
+			"preview_urls": true,
+			"observability": {
+				"enabled": false
+			},
+			"assets": {
+				"directory": ".open-next/assets",
+				"binding": "ASSETS"
+			},
+			"kv_namespaces": [
+				{
+					"binding": "kayak_CMS_KV",
+					"id": "d99f6cfd3c564e4cb336f6327cebccc1"
+				}
+			],
+			"r2_buckets": [
+				{
+					"bucket_name": "kayak-adventure-gallery-staging",
+					"binding": "kayak_adventure_gallery"
+				}
+			],
+			"ratelimits": [
+				{
+					"name": "LOGIN_RATE_LIMITER",
+					"namespace_id": "2001",
+					"simple": {
+						"limit": 5,
+						"period": 60
+					}
+				},
+				{
+					"name": "BOOKING_RATE_LIMITER",
+					"namespace_id": "2002",
+					"simple": {
+						"limit": 3,
+						"period": 60
+					}
+				}
+			],
+			"vars": {
+				"TURNSTILE_SITE_KEY": "0x4AAAAAAGgAmYljT9yg2cbK"
+			},
+			"d1_databases": [
+				{
+					"binding": "kayak_adventure_db",
+					"database_name": "kayak-adventure-db-staging",
+					"database_id": "7f8f94c6-4ca9-42ce-beda-1dacc39635a2"
+				}
+			]
+		}
+	}
 }

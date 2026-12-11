@@ -131,7 +131,8 @@ export default function Preloader() {
             </span>
             <span className="font-serif text-[32px] sm:text-[40px] text-zinc-900 font-medium tracking-wide">
               {(() => {
-                const name = pathname === "/" ? "Home" : pathname.replace(/^\/|\/$/g, "");
+                // First segment only, so /booking/<token> never shows its token
+                const name = pathname === "/" ? "Home" : pathname.split("/")[1] ?? "";
                 return name.charAt(0).toUpperCase() + name.slice(1);
               })()}
             </span>

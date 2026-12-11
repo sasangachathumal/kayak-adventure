@@ -27,6 +27,7 @@ import {
   Shirt,
   ShieldCheck,
   Leaf,
+  Info,
   LucideIcon,
 } from "lucide-react";
 
@@ -158,8 +159,13 @@ export default function About() {
               <PopoverTrigger
                 onMouseEnter={() => setPopoverOpen(true)}
                 onMouseLeave={() => setPopoverOpen(false)}
-                className="relative w-full flex flex-col items-center justify-center text-center bg-white/60 backdrop-blur-sm p-4 sm:p-6 rounded-[24px] border border-zinc-200/50 shadow-sm hover:shadow-md hover:border-zinc-200 hover:bg-white transition-all duration-300 aspect-square gap-2 sm:gap-4 cursor-help focus:outline-none focus-visible:outline-none focus:ring-0"
+                className="group relative w-full flex flex-col items-center justify-center text-center bg-white/60 backdrop-blur-sm p-4 sm:p-6 rounded-[24px] border border-zinc-200/50 shadow-sm hover:shadow-md hover:border-zinc-200 hover:bg-white transition-all duration-300 aspect-square gap-2 sm:gap-4 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                aria-label="Insured Tours: show insurance details"
               >
+                {/* Info badge: shows the card opens details (hover on desktop, tap on phones) */}
+                <span aria-hidden="true" className="absolute top-2.5 right-2.5 sm:top-4 sm:right-4 flex items-center justify-center size-6 sm:size-7 rounded-full bg-brand/10 text-brand border border-brand/20 transition-colors group-hover:bg-brand group-hover:text-white">
+                  <Info className="size-3.5 sm:size-4" />
+                </span>
                 <div className="relative w-20 h-12.5 sm:w-36 sm:h-22.5 shrink-0">
                   <Image
                     src="/slic-general.png"
@@ -245,29 +251,27 @@ export default function About() {
             <div className="flex-1 h-px bg-gradient-to-r from-zinc-300/80 to-transparent" />
           </div>
 
-          {/* Mobile: 2-row horizontal scroll strip of larger cards  |  sm+: regular grid */}
-          <div className="grid grid-rows-2 grid-flow-col auto-cols-max overflow-x-auto gap-x-3.5 gap-y-3.5 pb-4 snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:grid-cols-2 sm:grid-rows-none sm:grid-flow-row md:grid-cols-3 lg:grid-cols-5 sm:gap-4 sm:overflow-visible sm:pb-0">
+          {/* Mobile: 2-column grid, everything visible at once  |  sm+: wider grid */}
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 lg:grid-cols-5">
             {amenities.map(({ icon: Icon, label, spin }) => (
               <div
                 key={label}
                 className={[
-                  // Mobile: larger horizontal cards flowing column-first
-                  "flex items-center gap-3 shrink-0 snap-start w-[220px]",
-                  "bg-white/50 backdrop-blur-sm px-4.5 py-3.5 rounded-[18px]",
+                  "flex items-center gap-2.5 min-w-0",
+                  "bg-white/50 backdrop-blur-sm px-3 py-3 rounded-2xl",
                   "border border-zinc-200/50",
                   "hover:border-zinc-300 hover:bg-white hover:shadow-sm transition-all duration-300",
-                  // sm+: switch back to standard responsive grid item styles
-                  "sm:gap-3.5 sm:px-5 sm:py-4 sm:rounded-2xl sm:shrink sm:snap-align-none",
-                  "sm:justify-start sm:w-full",
+                  "sm:gap-3.5 sm:px-5 sm:py-4",
                 ].join(" ")}
                 title={label}
               >
-                <div className="flex items-center justify-center size-9 sm:size-[40px] rounded-xl bg-white border border-zinc-200/60 shadow-sm text-[#00b2d6] shrink-0">
+                <div className="flex items-center justify-center size-9 sm:size-10 rounded-xl bg-white border border-zinc-200/60 shadow-sm text-[#00b2d6] shrink-0">
                   <Icon
                     className={`size-4.5 sm:size-5${spin ? " animate-spin-slow" : ""}`}
                   />
                 </div>
-                <span className="font-sans text-[13px] sm:text-[13.5px] font-bold text-zinc-800 tracking-wide whitespace-nowrap">
+                {/* Wraps on narrow phones (e.g. "Changing Facilities") instead of overflowing */}
+                <span className="font-sans text-[12.5px] sm:text-[13.5px] font-bold text-zinc-800 tracking-wide leading-tight min-w-0 sm:whitespace-nowrap">
                   {label}
                 </span>
               </div>

@@ -1,0 +1,483 @@
+# Booking feature: design
+
+The source of truth for the booking feature. Read this before working on bookings, and **update it whenever the implementation differs from it**; use the change log at the bottom.
+
+- **Status:** designed on 2026-12-03. Steps 1–4 built (staging, D1 groundwork, `/book` form, admin Bookings tab), plus the step 7 entry points (Book Now buttons, navbar, footer, Contact page, sitemap), which were brought forward, and E1–E3 (booking settings used by the admin action forms; inline calendar date picker); emails (step 5) wait for a paid plan. Admin app + push notifications are a later, separate feature (§16).
+- **Owner setup steps:** [booking-setup.md](booking-setup.md).
+
+---
+
+## 1. Goals and scope
+
+Today every "Contact Us" button opens WhatsApp, and there is no booking system. The goal is to let customers request a tour online, let the owner accept or decline it, keep every booking and its status in a database, and keep both sides informed.
+
+| Phase | Scope |
+|---|---|
+| **Phase 1** (this design) | Public `/book` request form. Bookings in **Cloudflare D1**. Admin **Bookings** tab to manage requests. **Email** to customer and owner via Cloudflare Email Sending. WhatsApp handoff button after submitting. Customer **manage link** (view and cancel). A separate **staging** environment. |
+| **Phase 2** (separate plan later) | **WhatsApp Business Platform**: system WhatsApp alerts to the owner with Accept/Decline buttons, and WhatsApp status updates to customers. See [§13](#13-phase-2-whatsapp-business-platform-outline). |
+
+Out of scope: online payment, live availability and time slots, multiple tour packages, automatic data deletion.
+
+---
+
+## 2. Decisions (2026-12-03)
+
+| # | Decision | Why |
+|---|---|---|
+| D1 | **Request + owner confirms.** No instant booking or slots. | The real start time and tour length depend on weather, tide and guides, so the owner decides by hand. Simplest to build and run. |
+| D2 | **No online payment.** Customers pay on arrival. | Avoids a gateway (Stripe doesn't onboard Sri Lankan businesses; PayHere etc. needs a merchant account) and refund handling. Can be added later. |
+| D3 | **Bookings in D1; CMS content stays in KV.** | Bookings are transactional. KV is eventually consistent and admin writes are read-modify-write, so it can lose writes. D1 gives atomic, guarded updates. Moving the CMS to D1 is a possible later phase. |
+| D4 | **Form fields:** date, preferred time window (Sunrise / Morning / Afternoon / Sunset / Flexible), adults, children, name, working email, WhatsApp number, phone (if no WhatsApp), country, notes. | The customer **cannot** choose an exact time or tour length; those vary with conditions, and the owner sets them. At least one of WhatsApp or phone is required. |
+| D5 | **When the owner accepts, they enter:** confirmed start time, tour length, total price, and a message to the customer. | So the confirmation is complete: when, how long, how much, and where to meet. |
+| D6 | **Statuses:** Pending, Confirmed, Declined, Cancelled, Completed, No-show, plus **Reschedule**. | A full record of how each booking ended. See D-A1 for how Reschedule is modelled. |
+| D7 | **Notifications in Phase 1:** emails to the customer and to the owner via **Cloudflare Email Sending**, plus a **WhatsApp handoff** (a prefilled `wa.me` link) after submitting. | Email needs no Meta approval and works now. WhatsApp chat stays the main channel through the handoff. |
+| D8 | **System WhatsApp messages are Phase 2**, sent from the **existing business number** (+94 76 112 2261). | The Meta setup (verification, templates, number) has lead time and must not block Phase 1. |
+| D9 | **New `/book` page** with **Book Now** buttons. WhatsApp "Contact Us" stays as a secondary option. | A clear booking path without losing direct chat. |
+| D10 | **Cloudflare Turnstile** on the form, plus a **per-IP rate limit**. | It's a public form that sends emails, so it needs protection from bots and spam. |
+| D11 | **Customer manage link:** view status and cancel. | Customers can withdraw without messaging, and the owner is notified. |
+| D12 | **Privacy:** a short note under the form; the owner can delete a booking. No automatic deletion. | Personal data is stored (name, email, phone, country). |
+| D13 | **Separate staging environment** for PR previews (own Worker, D1, KV, R2). | PR previews used to use **production** bindings, so testing a preview edited live CMS data and would have created real bookings and sent real emails. Done in step 1. |
+| D14 | **The owner creates all Cloudflare resources**, following the steps in [booking-setup.md](booking-setup.md). | The developer never touches production. |
+| D15 | **Delivery is phased:** docs, then staging, D1, form, admin, emails, manage link, entry points. One commit per step, each tested by the owner. | Small, verifiable steps. |
+
+### Defaults (confirmed by the owner, 2026-12-05)
+
+| # | Default | Notes |
+|---|---|---|
+| D-A1 | **Reschedule is an action, not a status.** A rescheduled booking stays *Confirmed*, gets a "Rescheduled" badge and a history entry, and the customer is emailed. | It is still a confirmed tour. A separate status would hide that. |
+| D-A2 | **Price** = amount + currency. The confirm form defaults to **LKR**; the owner can switch to **USD**, **AUD** or **RUB**. | The customer sees no price on the form, only the owner's quote in emails. Stored as `price_amount_cents` (minor units) + `price_currency`. Changed from "USD default" on 2026-12-05. |
+| D-A3 | **Group size:** 1–40 people in total, at least 1 adult. Above 12, the form shows "we'll arrange extra guides". | The FAQ says the standard group is 1–12. The limit is a constant in `lib/bookings/validation.ts`. |
+| D-A4 | **Date range:** from today to **6 months** ahead, in **Asia/Colombo** time. | Sri Lanka is UTC+5:30 with no daylight saving. Changed from 12 months on 2026-12-05. A constant in `lib/bookings/validation.ts`. |
+| D-A5 | **Customer cancellation:** allowed while Pending, or while Confirmed until **24 h** before the confirmed start. After that, the page says "please contact us on WhatsApp". | |
+| D-A6 | Sent **from `bookings@kayakadventure.lk`** (no mailbox needed). **Reply-To** is `hello@kayakadventure.lk`, which Cloudflare Email Routing forwards to the owner's inbox. Owner alerts (`BOOKING_NOTIFY_TO`) go to `hello@kayakadventure.lk` in production and to a test address in staging. | The sending domain is onboarded to Email Sending (done 2026-12-05). Forwarding setup: [booking-setup.md A7](booking-setup.md#a7-forward-hellokayakadventurelk-to-your-inbox-email-routing). |
+| D-A7 | **No email links that act without login.** The owner email links to `/admin?booking=<id>`, which opens that booking after login, plus a "Chat on WhatsApp" link to the customer. | Accepting needs input (time, price) anyway. Login-free action links are dangerous if an email gets forwarded. |
+
+**Privacy note (approved by the owner, 2026-12-06):**
+> We only use your details to arrange your tour and contact you about this booking. We don't share them with anyone. To have them deleted, message us on WhatsApp or email hello@kayakadventure.lk.
+
+**Default confirmation / meeting-point message:** written by the owner in **Settings → Booking settings** as a message template marked "default" (E1, replaces the planned `bookingDefaultMessage`). It can be edited at any time.
+
+### Enhancements before emails (owner's decisions, 2026-12-08)
+
+Email (step 5) waits for a paid plan, so these mobile-experience improvements come first. Each is its own step (§11).
+
+| # | Decision | Why / notes |
+|---|---|---|
+| E-D1 | **Suggested price:** Settings hold a price per adult and per child plus a currency. On confirm, the price is pre-filled with `adults × adult + children × child`; the owner can still type any amount. | Saves typing; the owner keeps control for special tours. |
+| E-D2 | **Templates** for the confirm/reschedule message **and** the decline/cancel reason, with placeholders `{name}` (first name), `{date}`, `{time}`, `{guests}`, `{ref}`, filled in when picked; the text stays editable. One message template can be the **default**, pre-filled on confirm. | Same messages every day; consistent wording. |
+| E-D3 | Prices and templates live in a **separate, admin-only KV key `booking_settings`**, managed in a **Booking settings** card in the Settings tab (own Save button). | `settings` is passed to public pages; prices/templates must not be. |
+| E-D4 | **Date picker:** the official shadcn **Calendar** (Base UI version, `react-day-picker`), shown **inline** on `/book` and in the admin Reschedule form. | The native date input is awkward on phones. |
+| E-D5 | **Realtime + notifications** (installable admin app, Web Push, live refresh, app badge, "Keep me signed in" 30 days) is a **separate feature built after the booking feature** (after step 7). Design: §16. | Keeps the booking feature focused; no paid services needed. |
+
+---
+
+## 3. Architecture
+
+```text
+/book (form + Turnstile)  ──POST──▶  /api/bookings  ──▶  D1: bookings + booking_events
+                                          └─ ctx.waitUntil ─▶ EMAIL: customer "received" + owner "new request"
+
+/booking/<token> (manage)  ──▶  /api/bookings/manage  (view / cancel)  ──▶ D1 + emails
+
+Admin "Bookings" tab  ──▶  /api/admin/bookings[/<id>]  (list, detail, actions, delete)  ──▶ D1 + emails
+```
+
+- D1 is accessed only through `lib/bookings/repo.ts`, via `getEnv()` ([lib/cf.ts](../lib/cf.ts)), like every other binding.
+- **Guarded updates:** each status change runs as **one D1 batch**: `UPDATE bookings SET … WHERE id = ? AND status IN (<allowed from-statuses>)`, then `INSERT INTO booking_events …`. If no row changed, the API returns **409** ("This booking was already updated. Refresh."). This replaces the lost-write risk of KV.
+- **Emails never block a booking.** The booking is saved first, then emails are sent inside `ctx.waitUntil`. Each send records an `email_sent` or `email_failed` event, and the admin can resend.
+
+### Environments
+
+| | Production | Staging |
+|---|---|---|
+| Worker | `kayak-adventure` | `kayak-adventure-staging` (`wrangler.jsonc` → `env.staging`) |
+| Used by | `deploy.yml` (push to `prod`) | `pr-preview.yml` (`versions upload --env staging --preview-alias …`) |
+| D1 (`kayak_adventure_db`) | `kayak-adventure-db` (`dfb890c4-…`) | `kayak-adventure-db-staging` (`7f8f94c6-…`) |
+| KV (`kayak_CMS_KV`) | `3d2b3fce…` | `d99f6cfd…` |
+| R2 (`kayak_adventure_gallery`) | `kayak-adventure-gallery` | `kayak-adventure-gallery-staging` |
+| Login rate limit (`LOGIN_RATE_LIMITER`) | namespace `1001` | namespace `2001` |
+| Turnstile site key | `0x4AAAAAAGgAafhYBgAjACzd` | `0x4AAAAAAGgAmYljT9yg2cbK` |
+| `BOOKING_NOTIFY_TO` | owner's address | a test address |
+
+- Bindings are **not inherited** by wrangler environments, so every binding is repeated in `env.staging` **with the same binding name**, pointing at the staging resource. The code never knows which environment it runs in.
+- **Migrations** (`migrations/*.sql`, `wrangler d1 migrations`) are applied in CI **before** the code deploys: `pr-preview.yml` runs `wrangler d1 migrations apply kayak_adventure_db --remote --env staging`, and `deploy.yml` runs `wrangler d1 migrations apply kayak_adventure_db --remote`. So migrations must be **additive and backward compatible**: never drop or rename a column the running code still uses.
+- **Local:** `npm run dev` uses local D1 (`npx wrangler d1 migrations apply kayak_adventure_db --local`), Turnstile test keys in `.dev.vars`, and local email simulation.
+
+---
+
+## 4. Status machine
+
+Statuses: `pending`, `confirmed`, `declined`, `cancelled`, `completed`, `no_show`. Terminal statuses are `declined`, `cancelled`, `completed` and `no_show`.
+
+| Action | From | By | Required input | To | Email |
+|---|---|---|---|---|---|
+| create | (none) | customer | form fields + Turnstile | `pending` | customer: *Request received* (with manage link); owner: *New booking request* |
+| confirm | `pending` | owner | start time (HH:MM), length (minutes), price + currency; optional message (prefilled from Settings) | `confirmed` | customer: *Booking confirmed* |
+| decline | `pending` | owner | optional reason | `declined` | customer: *Booking declined* |
+| reschedule | `confirmed` | owner | new date and start time; optional length, price, message | `confirmed` (+ "Rescheduled" badge) | customer: *Booking rescheduled* |
+| cancel (owner) | `pending`, `confirmed` | owner | optional reason (e.g. weather) | `cancelled` | customer: *Booking cancelled* |
+| cancel (customer) | `pending`; or `confirmed` until 24 h before start | customer (manage link) | none | `cancelled` | customer: *Cancellation received*; owner: *Customer cancelled* |
+| complete | `confirmed` | owner | none | `completed` | none |
+| no_show | `confirmed` | owner | none | `no_show` | none |
+| resend_email | any | owner | none | unchanged | resends the email for the current status |
+| delete | any | owner | confirmation | row removed (events cascade) | none |
+
+Implemented as pure logic in `lib/bookings/transitions.ts` (allowed actions per status, and the 24 h cutoff) and used by both the API and the admin UI.
+
+---
+
+## 5. Data model
+
+D1 database, binding **`kayak_adventure_db`**. First migration: `migrations/0001_bookings.sql`.
+
+### `bookings`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | TEXT PK | UUID |
+| `ref` | TEXT UNIQUE NOT NULL | Short human reference, e.g. `KA-7F3K9Q`, shown to the customer and owner |
+| `status` | TEXT NOT NULL | `CHECK (status IN ('pending','confirmed','declined','cancelled','completed','no_show'))` |
+| `tour_date` | TEXT NOT NULL | `YYYY-MM-DD` (Asia/Colombo) |
+| `time_window` | TEXT NOT NULL | `CHECK (time_window IN ('sunrise','morning','afternoon','sunset','flexible'))` |
+| `adults` | INTEGER NOT NULL | ≥ 1 |
+| `children` | INTEGER NOT NULL DEFAULT 0 | ≥ 0 |
+| `name` | TEXT NOT NULL | |
+| `email` | TEXT NOT NULL | |
+| `whatsapp` | TEXT | At least one of `whatsapp` / `phone` is required (checked in validation). Stored in E.164 form (`+447700900123`); the form requires the country code. |
+| `phone` | TEXT | Same format as `whatsapp` |
+| `country` | TEXT NOT NULL | ISO 3166-1 alpha-2 code from the static list in `lib/countries.ts` (`countryName()` shows it) |
+| `notes` | TEXT | ≤ 1000 characters |
+| `confirmed_time` | TEXT | `HH:MM`, set on confirm or reschedule |
+| `duration_minutes` | INTEGER | Set on confirm |
+| `price_amount_cents` | INTEGER | Set on confirm |
+| `price_currency` | TEXT | `CHECK (price_currency IN ('LKR','USD','AUD','RUB'))`; the confirm form defaults to `LKR` |
+| `owner_message` | TEXT | Message to the customer |
+| `rescheduled` | INTEGER NOT NULL DEFAULT 0 | 1 after any reschedule (shown as a badge) |
+| `manage_token_hash` | TEXT UNIQUE NOT NULL | SHA-256 (base64url) of the random manage token. **The raw token is never stored**; it exists only in the customer's link. |
+| `created_at` / `updated_at` | INTEGER NOT NULL | ms since epoch |
+
+Indexes: `(status, tour_date)` and `(tour_date)`.
+
+### `booking_events` (history)
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | INTEGER PK AUTOINCREMENT | |
+| `booking_id` | TEXT NOT NULL | FK → `bookings(id)` ON DELETE CASCADE |
+| `type` | TEXT NOT NULL | `created`, `confirmed`, `declined`, `cancelled`, `rescheduled`, `completed`, `no_show`, `email_sent`, `email_failed`. Checked in code (`lib/bookings/types.ts`), not with a `CHECK`, so new types (e.g. Phase 2 WhatsApp) need no table rebuild. |
+| `actor` | TEXT NOT NULL | `customer`, `owner` or `system` (checked in code, like `type`) |
+| `data` | TEXT | JSON, e.g. `{ "reason": "…" }`, `{ "template": "confirmed", "to": "…" }`, `{ "from": {date,time}, "to": {date,time} }` |
+| `created_at` | INTEGER NOT NULL | |
+
+Index: `(booking_id, created_at)`.
+
+---
+
+## 6. API contracts
+
+All responses are `{ ok: true, ... }` or `{ error: string }` with a status code, the same as the existing admin API.
+
+### Public
+
+**`POST /api/bookings`**: create a request.
+- **Order of checks:**
+  1. rate limit (`BOOKING_RATE_LIMITER`, per IP) → `429`;
+  2. Turnstile token (`cf-turnstile-response`) verified server-side → `400`;
+  3. validation (`lib/bookings/validation.ts`) → `400` with a message;
+  4. insert the booking and a `created` event;
+  5. send emails in the background.
+- **Body:**
+  ```json
+  {
+    "tourDate": "YYYY-MM-DD",
+    "timeWindow": "sunrise|morning|afternoon|sunset|flexible",
+    "adults": 2,
+    "children": 0,
+    "name": "...",
+    "email": "...",
+    "whatsapp": "...",
+    "phone": "...",
+    "country": "...",
+    "notes": "...",
+    "turnstileToken": "..."
+  }
+  ```
+- **Response:** `{ ok: true, ref, manageUrl }` (step 6), so the success screen can show the manage link (owner's choice, 2026-12-08), in addition to the email (step 5). Trade-off accepted: anyone who sees that screen or response gets the link. `manageUrl` is built from the **request's origin** (`<origin>/booking/<token>`), so staging and previews link to themselves; the response is `Cache-Control: no-store`.
+- **Errors:** `429` (rate limit, `Retry-After: 60`); `400` `{ error, fields: { turnstile: true } }` (security check failed); `400` `{ error, fields }` with a message per field (validation, same messages as the form); `500` (save failed).
+- **Rate limit:** 3 requests per IP per 60 s (`BOOKING_RATE_LIMITER`, namespaces `1002` production / `2002` staging). Fails open, like the login limiter; Turnstile still applies.
+
+**`GET /api/bookings/manage?token=…`** returns `{ ok, booking }`: a safe subset of the booking (`ManageView` in `lib/bookings/types.ts`: ref, status, date, window, adults, children, confirmed time, length, price, owner message, `rescheduled`, `canCancel`; **no** name, contact details, notes or ids). The manage page itself reads D1 server-side, so it doesn't call this; it's kept for the design's contract.
+
+**`POST /api/bookings/manage`** with `{ token, action: "cancel" }` returns `{ ok, booking }`, or:
+
+- `400` (body or action not valid);
+- `403` (confirmed, but less than 24 h before the start) with the current `booking`;
+- `404` (malformed or unknown token: same answer for both);
+- `409` with the current `booking` when the status doesn't allow a cancel (already declined / cancelled / finished), or when the guarded update finds the status changed meanwhile.
+
+The event is `cancelled` with actor `customer` (no reason). Both methods are rate limited on `BOOKING_RATE_LIMITER` under the key `manage:<ip>` (separate from `booking:<ip>`, same 3 per minute; fails open) and answer with `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. Owner notification of a customer cancel: email in step 5, push in §16.
+
+### Admin (every handler calls `isAuthed()` first → `401`)
+
+- **`GET /api/admin/bookings?filter=pending|upcoming|past|all&q=&cursor=`** returns `{ ok, items, nextCursor, counts: { pending } }`. Pages of 20; `cursor` is the offset returned as `nextCursor` (`null` = no more). `q` matches name, email or ref (case-insensitive; `%`/`_` are literal). Filters and order:
+  - `pending`: status pending, soonest tour date first;
+  - `upcoming`: confirmed with tour date ≥ today, soonest first;
+  - `past`: tour date < today (any status), or marked completed / no-show (which can be today), latest first;
+  - `all`: newest request first.
+- **`GET /api/admin/bookings/<id>`** returns `{ ok, booking, events }`.
+- **`PATCH /api/admin/bookings/<id>`** takes `{ action, expectedStatus, ...fields }`, where `action` is `confirm | decline | reschedule | cancel | complete | no_show` (`resend_email` comes with emails in step 5). `expectedStatus` is the status the admin was showing; if it differs from the stored one, the answer is `409`. Fields:
+  - `confirm`: `confirmedTime` (HH:MM), `durationMinutes` (30–360 in steps of 30), `priceAmount` (major units, up to 2 decimals, e.g. `15000` or `45.50`), `priceCurrency`, optional `ownerMessage` (≤ 1000);
+  - `reschedule`: `tourDate` (today to 6 months ahead) plus the same fields as confirm (the form prefills the current values); sets `rescheduled`;
+  - `decline` / `cancel`: optional `reason` (≤ 500), stored in the event;
+  - `complete` / `no_show`: only from the tour date on (Sri Lanka time).
+
+  It returns `{ ok, booking }`, or `400` (validation, or action not available now), `404`, or `409` (stale status, from `expectedStatus` or the guarded update).
+- **`DELETE /api/admin/bookings/<id>`** returns `{ ok }`.
+- **`GET /api/admin/booking-settings`** returns `{ ok, bookingSettings }` (E1).
+- **`PUT /api/admin/booking-settings`** replaces the whole object and returns `{ ok, bookingSettings }`, or `400` with a message. Body:
+  ```json
+  {
+    "pricing": { "currency": "LKR", "adult": "5000", "child": "2500" },
+    "messageTemplates": [{ "id": "…", "title": "…", "body": "…" }],
+    "reasonTemplates": [{ "id": "…", "title": "…", "body": "…" }],
+    "defaultMessageTemplateId": "…"
+  }
+  ```
+  Prices are amounts in major units; empty = not set (stored as `adultCents` / `childCents`, `null` when not set). Up to 10 templates per list; title ≤ 60; body ≤ 1000 (messages) / ≤ 500 (reasons). Ids are kept when valid, otherwise generated. A default that isn't in the message list is dropped. Validation: `lib/bookings/settings-input.ts`.
+
+---
+
+## 7. UI flows
+
+### `/book` (public)
+- Server component page with `buildMetadata` (`lib/seo.ts`). It reads `TURNSTILE_SITE_KEY` from env **at request time** and passes it to the client form, so nothing is baked into the build.
+- **Form**, built with `components/book/BookingForm.tsx`, `Section`, `Reveal`, `components/ui/*` and brand styles:
+  - an inline month calendar (`components/shared/DateCalendar.tsx`, E3; out-of-range days disabled);
+  - time-window choice;
+  - adults and children steppers;
+  - name, email, WhatsApp, phone, country select, notes;
+  - privacy note;
+  - Turnstile widget.
+- The same validation runs on the client as on the server.
+- **Success screen** shows:
+  - the booking reference;
+  - "We'll confirm your start time and price on WhatsApp or by email" (until step 5 the owner replies by hand; the same wording is on the /book hero, the "How it works" steps and the manage page's pending text);
+  - a **WhatsApp handoff** button: `getContactLinks(settings)` with a prefilled message containing the ref, date, window and number of people;
+  - "Save this link to check or cancel your booking" with the manage link in a read-only field, a **Copy link** button (selects the text if the clipboard isn't available) and "Keep it private: anyone with this link can see and cancel your booking" (step 6). The WhatsApp handoff message doesn't include the link.
+
+### `/booking/<token>` (customer manage page)
+- `app/booking/[token]/page.tsx` (server, force-dynamic) + `components/booking/ManageBooking.tsx` (client). No site navbar, hero or full footer (owner's choice, 2026-12-10): the page defines its own slim header (logo linking home, WhatsApp and Facebook icons; not sticky) and footer (phone, email, copyright).
+- Privacy: `noindex, nofollow` metadata and `X-Robots-Tag` header, `<meta name="referrer" content="no-referrer">` and a `Referrer-Policy: no-referrer` header (`next.config.ts` `headers()`), disallowed in `robots.ts`, no canonical link. The page-transition preloader shows only the first path segment ("Booking"), never the token.
+- Shows the ref, a status badge and a line per status, a "your tour has been moved" note when rescheduled, then date, start time (Sri Lanka time) or preferred window, length, guests, price ("pay on arrival") and the owner's message.
+- **Get directions** button below the details while the booking is pending or confirmed: `GOOGLE_MAPS_DIRECTIONS_URL` in `lib/seo.ts` (`google.com/maps/dir/?api=1&destination=<lat,lng>` from `BUSINESS_GEO`, the same coordinates as the JSON-LD), which opens the Google Maps app on phones.
+- **Cancel** button when `canCancel` is true, with a confirm step ("Cancel this booking? This can't be undone." → **Yes, cancel it** / **Keep my booking**); for confirmed bookings a note says online cancelling closes 24 h before the start. After cancelling, the page shows the cancelled status in place.
+- Confirmed within 24 h: "can no longer be cancelled online… message us on WhatsApp". Every state has a **Message us on WhatsApp** button (prefilled "Hi! About my booking KA-…"); final statuses also link to `/book`.
+- Unknown or malformed link: "Booking not found" with WhatsApp; a D1 error: "Something went wrong… refresh".
+
+### Feature switches ([feature-flags.md](feature-flags.md), 2026-12-11)
+- **Developer's platform switch** `FEATURE_ONLINE_BOOKING` (Worker variable, default off): when off, booking behaves as if it wasn't built. Entry points are hidden, `/book` and `/booking/<token>` are 404, booking APIs are 404, and the admin has no Bookings tab or Booking settings. Data is untouched.
+- **Owner's switches** (Admin → Settings → Website Features): **Accept online booking requests** off → `/book` shows a paused card and `POST /api/bookings` returns `503`, while the Book Now buttons stay. **Customers can cancel online** off → manage links ask the customer to cancel on WhatsApp, and the cancel API returns `403` (`ManageView.cancelOff`).
+
+### Admin: **Bookings** tab
+- **First tab, and the one `/admin` opens on** (owner's choice, 2026-12-08). The tab shows a badge with the pending count (desktop and mobile).
+- **Filters:** chips for **Pending** (default), **Upcoming**, **Past** and **All** (see the API above), plus search by name, email or ref, a Refresh button and **Load more**.
+- **Cards:** ref, status badge, date and window (or confirmed time), number of people, name, and country.
+- **Detail modal:**
+  - all fields;
+  - contact buttons: WhatsApp (`wa.me`), call (`tel:`), email (`mailto:`);
+  - **action forms** for the actions allowed in the current status; from E2 the confirm form pre-fills the suggested price and the default message template, and the message/reason fields offer the templates (Settings → Booking settings);
+  - a **history timeline** from `booking_events`, including email sent/failed with **Resend**;
+  - **Delete**, with confirmation.
+- **Deep link:** `/admin?booking=<id>` opens that booking's modal, after login if needed (the login page's `?next=` only accepts `/admin` paths). Owner emails use this link.
+- **Tour length** is a dropdown in 30-minute steps (30 min – 6 h). **Mark completed / no-show** appear only from the tour date on.
+- Unlike the CMS tabs, the tab fetches its own data, because bookings are paged and queried rather than loaded as one list. `app/admin/page.tsx` only loads the pending count for the badge.
+
+### Admin: **Settings → Booking settings** (E1)
+- A separate card below the site settings, with its own Save button (`app/admin/_components/BookingSettingsCard.tsx`). Loaded by `app/admin/page.tsx` (`getBookingSettings()`), held in `AdminDashboard` state.
+- **Suggested price:** price per adult, price per child, currency. Empty = no suggestion.
+- **Placeholder legend**, then two lists: **Message templates** (one can be ticked "Fill in by default when confirming") and **Reason templates**. Each template has a title and text; add, delete, move up/down; up to 10 per list.
+
+---
+
+## 8. Emails (Cloudflare Email Sending, binding `EMAIL`)
+
+From `BOOKING_FROM` (`bookings@kayakadventure.lk`). Reply-To is the Settings email (currently `hello@kayakadventure.lk`, forwarded by Email Routing). Every email has HTML and plain-text versions, with all values HTML-escaped. Absolute links use `SITE_URL`.
+
+| Trigger | To | Contents |
+|---|---|---|
+| Request created | customer | Ref, summary, "we'll confirm soon", **manage link**, WhatsApp contact |
+| Request created | owner (`BOOKING_NOTIFY_TO`) | Full details, **"Open in admin"** (`/admin?booking=<id>`), **"Chat on WhatsApp"** (`wa.me` to the customer), call and email links |
+| Confirmed | customer | Date, **start time, length, price (pay on arrival)**, owner message or meeting point, manage link, WhatsApp contact |
+| Declined | customer | Polite note, optional reason, invitation to choose another date or WhatsApp |
+| Rescheduled | customer | Old date/time → new date/time, message, manage link |
+| Cancelled by owner | customer | Reason (e.g. weather), invitation to rebook |
+| Cancelled by customer | customer + owner | Confirmation to the customer; alert to the owner |
+
+Templates live in `lib/bookings/emails.ts` (pure functions returning `{ subject, html, text }`). Sending is in `lib/bookings/notify.ts`.
+
+---
+
+## 9. Security and privacy
+
+- **Turnstile** is verified **server-side** (`lib/turnstile.ts`, using `TURNSTILE_SECRET_KEY`). The client token alone is never trusted.
+- **Rate limits:** a `BOOKING_RATE_LIMITER` binding for create and manage (per IP, `cf-connecting-ip`). The existing `isRateLimited()` helper moves from the login route into `lib/rate-limit.ts` and is shared.
+- **Manage token:** 32 random bytes, base64url, in the link only. D1 stores its SHA-256 hash. Lookup is by hash (`getBookingByManageToken()`); anything that isn't 43 base64url characters is rejected before the query. The page and API never send a referrer and are never cached or indexed (§7).
+- **Admin:** `isAuthed()` first in every `/api/admin/bookings` handler. There are no action links that work without login.
+- **Input:** shared validation with length limits. Emails may not contain `?`, `&` or `%` before the `@`, and the domain is letters, digits and hyphens only, so an address can't add `mailto:` parameters (e.g. `?bcc=`) in the admin. Countries come from a fixed list. Notes are stored as plain text and escaped wherever they're shown or emailed.
+- **Indexing:** `/booking/` is disallowed in `robots.ts` and has `noindex`. `/book` is in the sitemap.
+- **Personal data:** a privacy note under the form says the data is used only to arrange the tour and contact the customer. The owner can delete a booking. There is no automatic deletion yet.
+
+---
+
+## 10. Planned files
+
+Shared modules are **pure** and safe to use on the client; server modules carry the server-only comment, like [lib/gallery-handlers.ts](../lib/gallery-handlers.ts).
+
+**New**
+- `lib/bookings/types.ts`: `Booking`, `BookingStatus`, `TimeWindow`, `BookingEvent`, `BookingAction`.
+- `lib/bookings/validation.ts` (pure): request and action validation, in the same style as [lib/settings-input.ts](../lib/settings-input.ts).
+- `lib/bookings/transitions.ts` (pure): the status machine and the 24 h cutoff.
+- `lib/bookings/repo.ts` (server): D1 queries and the guarded `transition()` batch.
+- `lib/bookings/emails.ts` (pure): templates. `lib/bookings/notify.ts` (server): sends, records events, and uses `waitUntil`.
+- `lib/bookings/tokens.ts`: manage token generation and hashing.
+- `lib/encoding.ts`: `b64url` and `unb64url`, moved out of [lib/auth.ts](../lib/auth.ts) and reused.
+- `lib/turnstile.ts`, `lib/rate-limit.ts` (moved from the login route), `lib/countries.ts`.
+- `app/book/page.tsx`, `components/book/BookingForm.tsx`.
+- `app/booking/[token]/page.tsx`, `components/booking/ManageBooking.tsx` (step 6).
+- `app/api/bookings/route.ts`, `app/api/bookings/manage/route.ts`.
+- `app/api/admin/bookings/route.ts`, `app/api/admin/bookings/[id]/route.ts`.
+- `app/admin/_components/BookingsTab.tsx`, `BookingCard.tsx`, `BookingDetailModal.tsx`.
+- `migrations/0001_bookings.sql`.
+- E1–E3 (built): `lib/bookings/settings-input.ts`, `lib/bookings/suggest.ts`, `app/api/admin/booking-settings/route.ts`, `app/admin/_components/BookingSettingsCard.tsx`, `components/ui/calendar.tsx` (shadcn), `components/shared/DateCalendar.tsx`.
+
+**Changed**
+- `wrangler.jsonc`:
+  - new bindings: `d1_databases` (`kayak_adventure_db`, added in step 1), `send_email` (`EMAIL`), and a second `ratelimits` entry (`BOOKING_RATE_LIMITER`);
+  - `vars`: `SITE_URL`, `TURNSTILE_SITE_KEY`, `BOOKING_NOTIFY_TO`, `BOOKING_FROM`;
+  - an **`env.staging`** block that repeats all bindings with the staging resources.
+
+  Then run `npx wrangler types`.
+- `lib/types.ts` (`CloudflareEnv` with the new bindings and vars). The planned `SiteSettings.bookingDefaultMessage` was replaced by the admin-only `booking_settings` KV key (E1): `BookingSettings` type in `lib/bookings/types.ts`, get/save in `lib/content.ts`, and the Booking settings card in `SettingsTab`.
+- `app/admin/AdminDashboard.tsx`, `AdminTabs` (new tab and badge), `app/admin/page.tsx` (pending count).
+- `components/landing/Hero.tsx` and `components/shared/CTA.tsx`: **Book Now** goes to `/book` as the main button, with a secondary WhatsApp **Contact Us** button beside it (built early, see §11). In the Hero, Contact Us is a solid dark button (its first, translucent style looked disabled).
+- `components/shared/Navbar.tsx`: a **Book Now** pill in the header bar, styled as the main action (brand colour, white text, calendar icon from `md`); desktop and mobile, next to the menu button; shows "Book" below 400 px wide, hidden below 360 px and on `/book` itself; and **Book a Tour** in the full-screen menu. `/book` added to the dark-hero pages, so the logo starts white there (built early).
+- `components/shared/Footer.tsx` (Book Now button in the contact column) and `components/contact/ContactDetails.tsx` (**Book Online** card first in the channels list) (built early).
+- `app/sitemap.ts` (`/book`, built early), `app/robots.ts` (disallow `/booking/`, step 6).
+- Step 6: `next.config.ts` (`Referrer-Policy` / `X-Robots-Tag` headers on `/booking/*`), `components/book/BookPageHero.tsx` (optional eyebrow/title/text), `components/shared/Preloader.tsx` (first path segment only), `lib/bookings/tokens.ts` (`isManageTokenFormat`), `lib/bookings/transitions.ts` (`toManageView`), `lib/bookings/repo.ts` (`getBookingByManageToken`).
+- `app/api/admin/login/route.ts`: use `lib/rate-limit.ts`.
+- `.github/workflows/pr-preview.yml`: staging migrations, `--env staging` upload, and the new preview URL pattern. `.github/workflows/deploy.yml`: production migrations before deploy.
+- `.dev.vars.example`: Turnstile test keys and the booking vars.
+- Docs: `CLAUDE.md`, `README.md`, [admin-implementation.md](admin-implementation.md), [known-issues.md](known-issues.md), and this file.
+
+Reuse what exists rather than rewriting: `getEnv()`, `isAuthed()`, the HMAC and b64url helpers in `lib/auth.ts`, `getContactLinks()`, `buildMetadata()`, `deleteFileBestEffort` (not needed for bookings), the admin `showFeedback` pattern, and `SiteHiddenNotice`-style banners.
+
+---
+
+## 11. Delivery order
+
+One commit per step. Each step runs typecheck and lint, plus `npx -y npm@10 ci --dry-run --ignore-scripts` when dependencies change and a build where needed. Then it's pushed, and the owner tests it before the next step.
+
+| Step | Content | Owner test |
+|---|---|---|
+| 0 | **This documentation** | Review the docs; confirm or change the defaults (§2) |
+| 1 (built 2026-12-05) | Staging environment: `env.staging` (KV, R2, D1, rate limit) and the `pr-preview.yml` change. The D1 binding is declared in both environments; no code uses it yet. | The preview runs on the staging Worker; admin edits don't touch production |
+| 2 (built 2026-12-07) | D1 groundwork: binding, migration, `types.ts`, `repo.ts`, `transitions.ts`, CI migration steps | Migrations applied on staging; the site still works |
+| 3 (built 2026-12-08) | `/book` form, API, Turnstile, rate limit, success screen with WhatsApp handoff (no emails yet) | Submit valid and invalid requests; rate limit; the row appears in staging D1 |
+| 4 (built 2026-12-08) | Admin Bookings tab: list, detail, all actions, delete | Every action, including `409` on a stale status |
+| E1 (built 2026-12-08) | Booking settings: suggested prices (adult/child + currency) and message/reason templates in Settings → Booking settings; `booking_settings` KV key; `GET`/`PUT /api/admin/booking-settings` | Save, reload, validation errors; prices/templates not in public page source |
+| E2 (built 2026-12-08) | Action form uses them: suggested price pre-filled on confirm (with a "Use" hint), template pickers with placeholders, default message pre-filled | Confirm with and without prices; pick and edit templates |
+| E3 (built 2026-12-08) | Inline calendar (shadcn Calendar / `react-day-picker`) on `/book` and in admin Reschedule | Pick dates on a phone; out-of-range days disabled |
+| 5 | Emails: customer and owner templates, resend (waits for a paid plan) | Real emails to a test address on staging |
+| 6 (built 2026-12-10) | Customer manage link: page and cancel; shown on the `/book` success screen (with copy button); added to the emails in step 5 | Cancel before and after the 24 h cutoff |
+| 7a (built 2026-12-08, brought forward) | Entry points: Book Now buttons (Hero, CTA, Footer), navbar pill and menu link, Contact page card, sitemap | Every entry point opens `/book`; layout on mobile and desktop |
+| 7 | Remaining: final docs (robots `/booking/` was done in step 6; the default message is covered by E1/E2) | Full end-to-end flow on staging; production checked by the owner after merge |
+| Later | Separate feature: admin app, push notifications, live updates (§16) | See §16 |
+
+---
+
+## 12. Verification plan
+
+- **Local** (`npm run dev`, local D1, Turnstile test keys, local email simulation):
+  - form validation (client and server);
+  - rate limit;
+  - D1 rows and events;
+  - all admin actions, including stale-status `409`;
+  - manage-link cancel before and after the cutoff;
+  - XSS check: HTML in notes or name shows up escaped in the admin and in emails.
+- **Staging preview:** real Turnstile, real emails to the owner's test address, the full flow end to end, and production KV/R2/D1 left untouched.
+- **Production** (after merging into `prod`): the owner makes one real booking and checks the emails and the admin. The developer doesn't access production.
+
+---
+
+## 13. Phase 2: WhatsApp Business Platform (outline)
+
+To be planned in detail later. Prerequisites, all done by the owner (see [booking-setup.md](booking-setup.md#phase-2-preparation-whatsapp)):
+- A **Meta Business** account (business verification may be required).
+- A **Meta developer app** with the WhatsApp product.
+- The **existing business number** +94 76 112 2261, either through **coexistence** (keep using the WhatsApp Business app; availability depends on country and account) or by **migrating** it to the platform.
+- **Message templates** approved by Meta for business-initiated messages; a **payment method** for message charges; display name approval.
+
+Planned design:
+- **Owner alert template:** booking details, **Accept** / **Decline** quick-reply buttons, and a **"Chat with customer"** URL button. Accept needs time and price, so it either opens the admin deep link or asks follow-up questions (to be decided).
+- **Customer templates:** received, confirmed, declined, rescheduled, cancelled. Sent only if the customer opts in on the form.
+- **Webhook** `app/api/whatsapp/webhook/route.ts`: GET checks the verify token; POST checks the `X-Hub-Signature-256` HMAC (app secret). Button taps go through the same `transition()` logic as the admin.
+- `notify()` becomes **channel-based** (email + WhatsApp), so status changes notify through every enabled channel.
+
+---
+
+## 14. Open questions
+
+| # | Question | Needed by |
+|---|---|---|
+| Q1 | ~~Production URL~~ **Answered 2026-12-05:** `SITE_URL` = `https://kayakadventure.lk` in production; staging uses `https://kayak-adventure-staging.sasanga-dev.workers.dev`. | Step 1 |
+| Q2 | ~~Domain DNS in Cloudflare?~~ **Answered 2026-12-05:** yes, and Email Sending is enabled. | Step 5 |
+| Q3 | ~~Confirm the defaults~~ **Answered 2026-12-05** (see §2; D-A2 and D-A4 changed). | Step 2 |
+| Q4 | ~~Privacy note wording~~ **Answered 2026-12-06:** approved as drafted (§2). The default meeting-point message will be written by the owner in Settings. | Step 3 |
+| Q5 | ~~Staging test address~~ **Answered 2026-12-06:** the owner's personal address (not written here, to keep it out of the repo). Step 5 decides whether it goes in `wrangler.jsonc` vars or a staging secret. | Step 5 |
+
+---
+
+## 16. Later: admin app, push notifications and live updates (planned, not built)
+
+Owner's decisions, 2026-12-08. A separate feature, built only after the booking feature (steps 5–7) is finished and only when the owner asks. Four sub-steps, a commit each.
+
+**How push works:** standard **Web Push**, built into browsers. The Worker signs a message with our own **VAPID** keys and sends it, encrypted (`aes128gcm`), to the push service of the owner's browser (Google for Chrome/Android, Apple for Safari/iPhone, Mozilla for Firefox), which delivers it even when the app is closed. Free: no third-party account (Firebase, OneSignal, Pusher), no paid plan, no Durable Objects. iPhone needs the admin installed on the home screen (iOS 16.4+).
+
+1. **"Keep me signed in"**: a login checkbox; ticked = 30-day session, unticked = 8 h as now. `createSession(secret, ttlMs)`; the cookie `maxAge` matches. Sessions are stateless, so logging out doesn't revoke other devices; rotating `AUTH_SECRET` signs out everywhere.
+2. **Installable admin app (PWA)**: an admin-only manifest (`start_url`/`scope` `/admin`, standalone, brand colour, icons generated with `next/og`), linked only from `/admin` and `/admin/login`; `public/admin-sw.js` (scope `/admin`) handles push and notification clicks only, **no offline caching**.
+3. **Web Push on new bookings** (and customer cancellations once step 6 exists):
+   - a Workers-compatible library (`@pushforge/builder`, or `web-push-neo`);
+   - `VAPID_PUBLIC_KEY` + `VAPID_SUBJECT` vars and a `VAPID_PRIVATE_KEY` secret, in both environments with separate keys (the owner generates and sets them);
+   - `migrations/0002_push_subscriptions.sql` (`endpoint` UNIQUE, `p256dh`, `auth`, `label`, `created_at`, `last_success_at`, `failures`), accessed only through `lib/push/repo.ts`;
+   - `app/api/admin/push` (list, subscribe, remove, test);
+   - `lib/push/send.ts` `notifyOwner()`, called from `POST /api/bookings` via `ctx.waitUntil` so it never delays or fails a booking; expired subscriptions (404/410) are removed;
+   - notification: "New booking KA-XXXXXX — Anna · Fri 12 Dec · Sunrise · 2 adults, 1 child", opening `/admin?booking=<id>`;
+   - a "Notifications on this device" panel in Settings: enable (on a tap), status, test, device list.
+4. **Live updates**: the service worker tells open admin windows when a push arrives and the Bookings tab refetches; fallbacks are refetch on focus/visibility and 60 s polling while visible. The pending count also goes to the page title and the app icon badge.
+
+---
+
+## 15. Change log
+
+| Date | Change |
+|---|---|
+| 2026-12-03 | Initial design (Phase 1 + Phase 2 outline). |
+| 2026-12-05 | Step 1: staging environment added. The D1 binding is named `kayak_adventure_db` (matching the existing naming style) instead of `DB`. Resource IDs recorded in §3. Staging uses the same binding names as production. |
+| 2026-12-05 | Owner confirmed the defaults. D-A2 is now LKR by default, with USD/AUD/RUB selectable on confirm. D-A4 is now 6 months ahead. Reply-To and owner alerts use `hello@kayakadventure.lk`, forwarded via Email Routing. `SITE_URL` = `https://kayakadventure.lk`. Privacy note drafted. |
+| 2026-12-11 | Feature switches built ([feature-flags.md](feature-flags.md)): booking is gated by the developer's `FEATURE_ONLINE_BOOKING` Worker variable (default off; production launches off and is switched on after the Turnstile secret, [booking-setup.md B5](booking-setup.md)) and by the owner's switches `onlineBooking` (pause) and `customerCancel`. `toManageView()` takes `{ cancelOff, now }`; `ManageView` gains `cancelOff`. |
+| 2026-12-10 | Pre-production audit fixes: tighter email check (§9); the customer cancel is also guarded on `updated_at` (`transition(…, expectedUpdatedAt)`), so an owner reschedule between the read and the update gives a `409` instead of cancelling inside the 24 h cutoff. Site-wide security headers in `next.config.ts` (`/booking/*` keeps `no-referrer`). |
+| 2026-12-10 | Going to production without emails (owner's decision): customer text no longer promises email only. The /book description and hero, the success screen, the "How it works" step ("We confirm with you") and the manage page's pending text now say WhatsApp or email. |
+| 2026-12-10 | Manage page layout (owner's request): the site navbar, hero and full footer are replaced by a slim page-only header (logo, WhatsApp, Facebook; static) and footer (phone, email, copyright); the booking ref is now the page's `<h1>`. Added **Get directions** (pending and confirmed only) to the meeting-point coordinates, now shared as `BUSINESS_GEO` in `lib/seo.ts`. The navbar's `/booking/` dark-hero case was removed; `BookPageHero`'s optional props stay (unused). |
+| 2026-12-10 | **Step 6 built** (before step 5, which waits for a paid plan; the emails will carry the same link). `POST /api/bookings` returns `manageUrl` (from the request origin); the `/book` success screen shows it with a copy button. New `/booking/<token>` page and `GET`/`POST /api/bookings/manage` (§6, §7). Decided in implementation, following the design: the page reads D1 server-side (the GET API is kept but unused); the safe subset is the `ManageView` type (no name or contact details); the customer gives no cancel reason; `403` (past cutoff) and `409` also return the current booking; a final status gives `409`; the manage endpoints share `BOOKING_RATE_LIMITER` under `manage:<ip>`. Also: `Referrer-Policy` / `X-Robots-Tag` headers in `next.config.ts`, the preloader no longer prints the full path (it would have shown the token), and `BookPageHero` takes optional text so the manage page reuses it. Bookings made before this step have no retrievable link (only the hash is stored). |
+| 2026-12-09 | UI fixes from the owner's review (same branch; the last two aren't booking-specific): the Hero's **Contact Us** is now a solid dark button (the translucent style looked disabled); the navbar **Book Now** pill is styled as the main action (brand colour, white text, calendar icon from `md`); the **Insured Tours (SLIC)** card on the home and About pages has an info badge in its top-right corner and a pointer cursor, so the details popup is discoverable (hover on desktop, tap on phones); the home page's **"Everything you need, included"** amenities are a 2-column grid on phones instead of a sideways-scrolling strip. |
+| 2026-12-08 | E3 testing fixes (owner's report): on desktop the calendar left empty space beside it; owner chose a **full-width calendar** (over putting fields next to it). `DateCalendar` now spans the form width: square cells on phones, fixed 48 px tall cells from `sm` up. Admin Bookings tab on phones: the filter chips and Refresh didn't fit on one line ("All" cut off, Refresh off-screen); below `sm` the filter icons are hidden (`SegmentedControl` `hideIconsOnMobile`) and Refresh is icon-only. |
+| 2026-12-08 | **E3 built:** `npx shadcn add calendar` (Base UI style) added `components/ui/calendar.tsx` and the `react-day-picker` dependency (v10; it brings `date-fns` itself, so that isn't a direct dependency). Fixed in the generated file: it imported `cn` from a package named `cn` instead of `@/lib/utils`. `button.tsx` was kept (not overwritten). New `components/shared/DateCalendar.tsx`: `YYYY-MM-DD` value ↔ local-noon `Date`, days before/after the booking range disabled, month navigation limited to the range, cells fill the width (min 32 px, ~37 px on a 375 px phone), selected day in brand colour, "Selected: Friday, 12 December 2026" line. Used on `/book` (the form card's padding is a little smaller below 400 px) and in the admin Reschedule form. The group keeps the `book-tourDate` id, so focus-on-error still lands on it. Lock file regenerated with npm 10 (see CI note in CLAUDE.md). |
+| 2026-12-08 | **E2 built:** `suggestPrice()` and `fillTemplate()` in `lib/bookings/suggest.ts`; `ActionForm` (`BookingDetailModal.tsx`) gets `bookingSettings` (Dashboard → BookingsTab → modal). Confirm on a booking without a price pre-fills the suggested price and currency; a "Suggested: 2 adults × 5,000 + 1 child × 2,500 = LKR 12,500" line shows under the price with **Use** when the typed amount differs (no suggestion if a needed price isn't set, e.g. children booked but no child price). Confirm on a booking without a message pre-fills the default template. "Use a template…" selects above the message and the reason. Placeholders are filled when picked; an empty value (e.g. no start time yet) leaves its placeholder visible; if the text is untouched since it was filled, changing the time or the reschedule date re-fills it. No server changes. |
+| 2026-12-08 | Enhancements before emails (owner's decisions E-D1–E-D5, §2): email waits for a paid plan. Planned E1 (booking settings), E2 (action form uses them), E3 (inline calendar); realtime/push/admin app recorded as a later separate feature (§16). **E1 built:** `BookingSettings` / `MessageTemplate` types in `lib/bookings/types.ts` (not `lib/types.ts`, next to `Currency`), KV key `booking_settings` with `getBookingSettings()` / `saveBookingSettings()` in `lib/content.ts`, `lib/bookings/settings-input.ts`, `GET`/`PUT /api/admin/booking-settings`, `BookingSettingsCard` in the Settings tab, placeholder list in `lib/bookings/suggest.ts`. PUT replaces the whole object, so no strict read-for-write is needed. Replaces the planned Settings `bookingDefaultMessage`. |
+| 2026-12-08 | Entry points brought forward from step 7 (owner's request: `/book` could only be reached by typing the URL). Built as step 7a: Book Now + secondary WhatsApp Contact Us in the Hero and CTA; a Book Now pill in the navbar header (desktop and mobile) and Book a Tour in the menu; a Book Now button in the footer; a Book Online card on the Contact page; `/book` in the sitemap. Also fixed: the navbar logo was dark on `/book`'s dark hero. Once merged to prod, `/book` is public before emails (step 5) exist, so the owner checks the admin tab for new requests. |
+| 2026-12-08 | Step 4 testing fixes: the **Past** filter now also includes completed / no-show bookings (a tour completed today was missing until the next day); the admin tab highlight re-measures when the pending badge appears or disappears. Owner's choice for step 6: the manage link is also shown on the `/book` success screen (`POST /api/bookings` will return `manageUrl`), not only emailed. |
+| 2026-12-08 | Step 4: admin Bookings tab (`app/admin/_components/{BookingsTab,BookingCard,BookingDetailModal}.tsx`), `GET /api/admin/bookings`, `GET`/`PATCH`/`DELETE /api/admin/bookings/[id]`, `listBookings()` in the repo, `validateOwnerAction()`, `lib/bookings/{dates,format}.ts` (shared helpers; date maths moved out of `validation.ts`/`transitions.ts`), `BookingChanges` moved to `types.ts`. Owner's choices: Bookings is the first and default admin tab; filters Pending / Upcoming / Past / All; Completed / No-show only from the tour date; tour length dropdown in 30-minute steps. Differences from the design: the list takes `filter=` instead of `status=&from=&to=` (no date-range filter); paging is offset-based; PATCH takes `expectedStatus` for a clear `409`; reschedule requires time, length and price (prefilled); `resend_email` waits for step 5; the confirm message is not yet prefilled (Settings `bookingDefaultMessage` is step 7). The login page honours `?next=` (admin paths only) so the deep link survives login. |
+| 2026-12-08 | Step 3 tested on the staging preview by the owner (valid request saved to staging D1, validation messages, rate limit, WhatsApp handoff). Found while testing: staging secrets must be set with `wrangler versions secret put … --env staging`, followed by a preview re-run ([booking-setup.md B2](booking-setup.md#b2-staging-secrets)). |
+| 2026-12-08 | Step 3: `/book` page (`app/book/page.tsx`, `components/book/{BookPageHero,BookingForm}.tsx`), `POST /api/bookings`, `lib/bookings/{validation,tokens}.ts`, `lib/{turnstile,rate-limit,encoding,countries}.ts`. `BOOKING_RATE_LIMITER` (3 per IP per minute, owner's choice) and the `TURNSTILE_SITE_KEY` var added to both environments; `.dev.vars.example` has the Turnstile test keys. Owner's choices: phone/WhatsApp must include the country code (stored as E.164); time windows show names only. Decided in implementation: country is stored as the ISO code; a manage token is generated and hashed for every booking now, but only reaches the customer once emails exist (steps 5–6); `getContactLinks()` now also returns `waDigits` for the prefilled WhatsApp handoff. The login route uses the shared `lib/rate-limit.ts`, and `lib/auth.ts` uses `lib/encoding.ts`. |
+| 2026-12-07 | Step 2: `migrations/0001_bookings.sql`, `lib/bookings/{types,transitions,repo}.ts`, `kayak_adventure_db` in `CloudflareEnv`, and migration steps in `pr-preview.yml` (staging) and `deploy.yml` (production), both before the upload/deploy. Differences from the design: event `type`/`actor` are validated in code rather than with `CHECK` (§5); the guarded update's event insert uses `INSERT … SELECT … WHERE changes() = 1` in the same batch (verified locally: a stale update writes no event; deleting a booking cascades to its events); the paged list query (`GET /api/admin/bookings`) is left for step 4, where its filters are built; manage-token hashing (`tokens.ts`) comes with step 3, and `createBooking()` takes the hash as an argument. |
+| 2026-12-06 | Privacy note approved. `hello@` forwarding (A7) is working. Staging test address provided (Q5). CI token has D1 Edit. All open questions answered. |

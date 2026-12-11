@@ -7,6 +7,8 @@ import TestimonialForm from "./TestimonialForm";
 import TestimonialCard from "./TestimonialCard";
 import EditTestimonialModal from "./EditTestimonialModal";
 import ConfirmDeleteModal from "./ConfirmDeleteModal";
+import SiteHiddenNotice from "./SiteHiddenNotice";
+import { isVisibleTestimonial } from "@/lib/visibility";
 import {
   GoogleLogo,
   FacebookLogo,
@@ -19,6 +21,8 @@ import type { Testimonial, TestimonialPlatform } from "@/lib/types";
 interface TestimonialsTabProps {
   testimonialsList: Testimonial[];
   setTestimonialsList: React.Dispatch<React.SetStateAction<Testimonial[]>>;
+  /** False until a testimonials list has been saved; until then the site shows built-in reviews. */
+  hasSavedList: boolean;
   showFeedback: (type: "success" | "error", message: string) => void;
   deletingId: string | null;
   setDeletingId: React.Dispatch<React.SetStateAction<string | null>>;
@@ -31,6 +35,7 @@ type PlatformFilter = "all" | TestimonialPlatform;
 export default function TestimonialsTab({
   testimonialsList,
   setTestimonialsList,
+  hasSavedList,
   showFeedback,
   deletingId,
   setDeletingId,
@@ -206,6 +211,14 @@ export default function TestimonialsTab({
 
       {/* Saved testimonials Header & Filters */}
       <div className="space-y-4">
+        {/* The home page leaves the testimonials section out when a saved list has nothing visible */}
+        {hasSavedList && !testimonialsList.some(isVisibleTestimonial) && (
+          <SiteHiddenNotice>
+            No reviews are visible, so the testimonials section is hidden on the website. Add a
+            review or unhide one to show it again.
+          </SiteHiddenNotice>
+        )}
+
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
           <div className="shrink-0">
             <h3 className="font-serif text-base sm:text-lg text-zinc-900 font-medium whitespace-nowrap">
@@ -322,9 +335,11 @@ export default function TestimonialsTab({
             <p className="text-xs sm:text-sm text-zinc-400">
               No CMS testimonials yet.
             </p>
-            <p className="text-[11px] sm:text-xs text-zinc-300 mt-1">
-              Static reviews are displayed until you add some here.
-            </p>
+            {!hasSavedList && (
+              <p className="text-[11px] sm:text-xs text-zinc-300 mt-1">
+                Static reviews are displayed until you add some here.
+              </p>
+            )}
           </div>
         ) : filteredTestimonials.length === 0 ? (
           <div className="text-center py-12 sm:py-16 bg-white border border-zinc-200 rounded-2xl p-6 shadow-xs animate-in fade-in duration-200">

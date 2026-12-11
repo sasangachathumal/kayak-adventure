@@ -1,9 +1,26 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isAuthed } from '@/lib/auth';
-import { getFAQs, saveFAQs } from '@/lib/content';
+import { getFAQsForWrite, saveFAQs } from '@/lib/content';
 import type { FAQItem } from '@/lib/types';
 
 const unauthorized = () => NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+const TEXT_LIMITS = { question: 500, answer: 5000 } as const;
+
+/** A 400 response if question/answer is given but isn't text or is over its limit, else null. */
+function textProblem(body: { question?: unknown; answer?: unknown }): NextResponse | null {
+  for (const key of Object.keys(TEXT_LIMITS) as (keyof typeof TEXT_LIMITS)[]) {
+    const value = body[key];
+    if (value === undefined) continue;
+    if (typeof value !== 'string') {
+      return NextResponse.json({ error: `The ${key} must be text.` }, { status: 400 });
+    }
+    if (value.trim().length > TEXT_LIMITS[key]) {
+      return NextResponse.json({ error: `The ${key} is too long (max ${TEXT_LIMITS[key]} characters).` }, { status: 400 });
+    }
+  }
+  return null;
+}
 
 export async function POST(req: NextRequest) {
   if (!(await isAuthed())) return unauthorized();
@@ -13,11 +30,13 @@ export async function POST(req: NextRequest) {
       answer?: string;
     };
 
-    if (!body.question || !body.answer) {
+    const textError = textProblem(body);
+    if (textError) return textError;
+    if (!body.question?.trim() || !body.answer?.trim()) {
       return NextResponse.json({ error: 'Question and answer are required' }, { status: 400 });
     }
 
-    const list = await getFAQs();
+    const list = await getFAQsForWrite();
     const newFaq: FAQItem = {
       id: crypto.randomUUID(),
       question: body.question.trim(),
@@ -29,8 +48,8 @@ export async function POST(req: NextRequest) {
     await saveFAQs(updatedList);
     return NextResponse.json({ ok: true, faq: newFaq });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to create FAQ';
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('Failed to create FAQ', err);
+    return NextResponse.json({ error: 'Failed to create FAQ. Please try again.' }, { status: 500 });
   }
 }
 
@@ -47,8 +66,10 @@ export async function PUT(req: NextRequest) {
     if (!body.id) {
       return NextResponse.json({ error: 'Missing id' }, { status: 400 });
     }
+    const textError = textProblem(body);
+    if (textError) return textError;
 
-    const list = await getFAQs();
+    const list = await getFAQsForWrite();
     const index = list.findIndex((f) => f.id === body.id);
     if (index === -1) {
       return NextResponse.json({ error: 'FAQ not found' }, { status: 404 });
@@ -66,8 +87,8 @@ export async function PUT(req: NextRequest) {
     await saveFAQs(list);
     return NextResponse.json({ ok: true, faq: updated });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to update FAQ';
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('Failed to update FAQ', err);
+    return NextResponse.json({ error: 'Failed to update FAQ. Please try again.' }, { status: 500 });
   }
 }
 
@@ -77,13 +98,13 @@ export async function DELETE(req: NextRequest) {
     const { id } = (await req.json().catch(() => ({ id: '' }))) as { id?: string };
     if (!id) return NextResponse.json({ error: 'Missing id' }, { status: 400 });
 
-    const list = await getFAQs();
+    const list = await getFAQsForWrite();
     const updatedList = list.filter((f) => f.id !== id);
     await saveFAQs(updatedList);
     return NextResponse.json({ ok: true });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to delete FAQ';
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('Failed to delete FAQ', err);
+    return NextResponse.json({ error: 'Failed to delete FAQ. Please try again.' }, { status: 500 });
   }
 }
 
@@ -95,7 +116,7 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: 'orderedIds array required' }, { status: 400 });
     }
 
-    const currentList = await getFAQs();
+    const currentList = await getFAQsForWrite();
     const itemMap = new Map(currentList.map((f) => [f.id, f]));
     const reordered: FAQItem[] = [];
 
@@ -114,7 +135,7 @@ export async function PATCH(req: NextRequest) {
     await saveFAQs(reordered);
     return NextResponse.json({ ok: true, list: reordered });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Reorder failed';
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('Reorder failed', err);
+    return NextResponse.json({ error: 'Reorder failed. Please try again.' }, { status: 500 });
   }
 }

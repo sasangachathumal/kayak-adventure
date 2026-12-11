@@ -1,5 +1,12 @@
 'use client';
 
+/** Longest edge of an uploaded gallery photo, in pixels (owner's choice, 2026-12-10). */
+export const MAX_IMAGE_EDGE = 2560;
+
+/**
+ * Scales the photo down so its longest edge is at most MAX_IMAGE_EDGE, draws the watermark,
+ * and encodes it (WebP where supported; old Safari falls back to PNG, see `blob.type`).
+ */
 export async function watermarkImage(
   file: File,
 ): Promise<{ blob: Blob; width: number; height: number }> {
@@ -10,13 +17,33 @@ export async function watermarkImage(
 
   const bitmap = await createImageBitmap(file);
   const canvas = document.createElement('canvas');
-  canvas.width = bitmap.width;
-  canvas.height = bitmap.height;
+  try {
+    return await drawWatermarked(bitmap, canvas);
+  } finally {
+    // Release the decoded photo and the canvas memory now, not at garbage collection
+    // (large batches from phones otherwise hit Safari's canvas memory limit).
+    bitmap.close();
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
+async function drawWatermarked(
+  bitmap: ImageBitmap,
+  canvas: HTMLCanvasElement,
+): Promise<{ blob: Blob; width: number; height: number }> {
+  const scale = Math.min(1, MAX_IMAGE_EDGE / Math.max(bitmap.width, bitmap.height));
+  const width = Math.max(1, Math.round(bitmap.width * scale));
+  const height = Math.max(1, Math.round(bitmap.height * scale));
+  canvas.width = width;
+  canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Failed to get 2D canvas context');
 
-  // 1. Draw original photo onto canvas
-  ctx.drawImage(bitmap, 0, 0);
+  // 1. Draw the (scaled) photo onto the canvas
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(bitmap, 0, 0, width, height);
 
   // 2. Load the navbar logo icon
   const logoImg = new Image();
@@ -33,7 +60,7 @@ export async function watermarkImage(
   });
 
   // 3. Proportional sizing based on image dimensions
-  const minDim = Math.min(bitmap.width, bitmap.height);
+  const minDim = Math.min(width, height);
   const baseUnit = Math.max(18, Math.round(minDim * 0.042));
   
   // Badge size and inner icon size (ensuring ~22% clear padding around the icon)
@@ -65,8 +92,8 @@ export async function watermarkImage(
   const watermarkHeight = Math.max(badgeDiameter, totalTextHeight);
 
   // Center horizontally on the X-axis, place at the bottom with spacing on Y-axis
-  const startX = Math.round((bitmap.width - totalWatermarkWidth) / 2);
-  const startY = Math.round(bitmap.height - bottomSpacing - watermarkHeight);
+  const startX = Math.round((width - totalWatermarkWidth) / 2);
+  const startY = Math.round(height - bottomSpacing - watermarkHeight);
 
   const badgeCenterX = startX + badgeRadius;
   const badgeCenterY = startY + Math.round(watermarkHeight / 2);
@@ -129,5 +156,5 @@ export async function watermarkImage(
     );
   });
 
-  return { blob, width: bitmap.width, height: bitmap.height };
+  return { blob, width, height };
 }

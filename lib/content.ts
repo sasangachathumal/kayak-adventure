@@ -1,11 +1,17 @@
 import { getEnv } from './cf';
 import type { GalleryItem, Testimonial, FAQItem, SiteSettings } from './types';
+import type { BookingSettings } from './bookings/types';
+import { resolveOwnerFlags, type OwnerFlags, type StoredOwnerFlags } from './flags';
 
 const GALLERY_KEY = 'gallery';
 const FEATURED_GALLERY_KEY = 'featured_gallery';
 const TESTIMONIALS_KEY = 'testimonials';
 const FAQS_KEY = 'faqs';
 const SETTINGS_KEY = 'settings';
+// Admin-only (prices, message templates). Never read by public pages.
+const BOOKING_SETTINGS_KEY = 'booking_settings';
+// Owner's feature switches (lib/flags.ts). Platform features are Worker variables, not KV.
+const FEATURE_FLAGS_KEY = 'feature_flags';
 
 export const DEFAULT_FAQS: FAQItem[] = [
   {
@@ -59,90 +65,138 @@ export const DEFAULT_SETTINGS: SiteSettings = {
     linkText: 'Contact Us',
     linkUrl: '/contact',
   },
-  whatsappNumber: '+94771234567',
-  phoneNumber: '+94 77 123 4567',
-  email: 'info@kayakadventuresrilanka.com',
+  // Real business contact details. Single source of fallback values for the whole site.
+  whatsappNumber: '+94761122261',
+  phoneNumber: '+94 76 112 2261',
+  email: 'hello@kayakadventure.lk',
   operatingHours: '6:00 AM – 6:30 PM (Daily)',
   tourPricingNotice: 'Starting from $25 / person',
 };
 
-// ---- reads (used by public Server Components & admin) ----
+// ---- low-level KV access ----
+// A stored value of `null` means the key was never saved. A saved empty list `[]`
+// is a deliberate choice by the owner and must be kept as empty.
+
+async function getKV(): Promise<KVNamespace> {
+  const env = await getEnv();
+  if (!env?.kayak_CMS_KV) throw new Error('KV binding kayak_CMS_KV is not available');
+  return env.kayak_CMS_KV;
+}
+
+/** Strict read: throws if KV is unavailable or the read fails; null = never saved. */
+async function readStrict<T>(key: string): Promise<T | null> {
+  const kv = await getKV();
+  return (await kv.get(key, 'json')) as T | null;
+}
+
+/** Lenient read for rendering: null = never saved OR KV error (logged). Never throws. */
+async function readOrNull<T>(key: string): Promise<T | null> {
+  try {
+    return await readStrict<T>(key);
+  } catch (err) {
+    console.error(`KV read failed for "${key}"`, err);
+    return null;
+  }
+}
+
+async function write(key: string, value: unknown): Promise<void> {
+  const kv = await getKV();
+  await kv.put(key, JSON.stringify(value));
+}
+
+// ---- reads for rendering (public pages & admin page). Never throw. ----
+
 export async function getGallery(): Promise<GalleryItem[]> {
-  try {
-    const env = await getEnv();
-    if (!env?.kayak_CMS_KV) return [];
-    return ((await env.kayak_CMS_KV.get(GALLERY_KEY, 'json')) as GalleryItem[]) ?? [];
-  } catch {
-    return [];
-  }
+  return (await readOrNull<GalleryItem[]>(GALLERY_KEY)) ?? [];
 }
 
+/** Never saved or KV error → []. The home page then shows only its built-in featured photos. */
 export async function getFeaturedGallery(): Promise<GalleryItem[]> {
-  try {
-    const env = await getEnv();
-    if (!env?.kayak_CMS_KV) return [];
-    return ((await env.kayak_CMS_KV.get(FEATURED_GALLERY_KEY, 'json')) as GalleryItem[]) ?? [];
-  } catch {
-    return [];
-  }
+  return (await readOrNull<GalleryItem[]>(FEATURED_GALLERY_KEY)) ?? [];
 }
 
-export async function getTestimonials(): Promise<Testimonial[]> {
-  try {
-    const env = await getEnv();
-    if (!env?.kayak_CMS_KV) return [];
-    return ((await env.kayak_CMS_KV.get(TESTIMONIALS_KEY, 'json')) as Testimonial[]) ?? [];
-  } catch {
-    return [];
-  }
+/** null = never saved or KV error → the home page shows its built-in testimonials. */
+export async function getTestimonialsForSite(): Promise<Testimonial[] | null> {
+  return readOrNull<Testimonial[]>(TESTIMONIALS_KEY);
 }
 
+/** Never saved or KV error → DEFAULT_FAQS. A saved empty list stays empty. */
 export async function getFAQs(): Promise<FAQItem[]> {
-  try {
-    const env = await getEnv();
-    if (!env?.kayak_CMS_KV) return DEFAULT_FAQS;
-    const faqs = (await env.kayak_CMS_KV.get(FAQS_KEY, 'json')) as FAQItem[] | null;
-    return faqs && faqs.length > 0 ? faqs : DEFAULT_FAQS;
-  } catch {
-    return DEFAULT_FAQS;
-  }
+  return (await readOrNull<FAQItem[]>(FAQS_KEY)) ?? DEFAULT_FAQS;
 }
 
 export async function getSiteSettings(): Promise<SiteSettings> {
-  try {
-    const env = await getEnv();
-    if (!env?.kayak_CMS_KV) return DEFAULT_SETTINGS;
-    const settings = (await env.kayak_CMS_KV.get(SETTINGS_KEY, 'json')) as SiteSettings | null;
-    return settings ? { ...DEFAULT_SETTINGS, ...settings } : DEFAULT_SETTINGS;
-  } catch {
-    return DEFAULT_SETTINGS;
-  }
+  const settings = await readOrNull<SiteSettings>(SETTINGS_KEY);
+  return settings ? { ...DEFAULT_SETTINGS, ...settings } : DEFAULT_SETTINGS;
+}
+
+/** Admin page only. Never saved or KV error → {} (no prices, no templates). */
+export async function getBookingSettings(): Promise<BookingSettings> {
+  return (await readOrNull<BookingSettings>(BOOKING_SETTINGS_KEY)) ?? {};
+}
+
+/** Owner's feature switches. Never saved or KV error → each switch's default (on). */
+export async function getOwnerFlags(): Promise<OwnerFlags> {
+  return resolveOwnerFlags(await readOrNull<StoredOwnerFlags>(FEATURE_FLAGS_KEY));
+}
+
+// ---- strict reads for admin writes (read-modify-write) ----
+// These throw on a KV error so a failed read can never be mistaken for an empty
+// list and written back over the real data.
+
+export async function getGalleryForWrite(): Promise<GalleryItem[]> {
+  return (await readStrict<GalleryItem[]>(GALLERY_KEY)) ?? [];
+}
+
+export async function getFeaturedGalleryForWrite(): Promise<GalleryItem[]> {
+  return (await readStrict<GalleryItem[]>(FEATURED_GALLERY_KEY)) ?? [];
+}
+
+export async function getTestimonialsForWrite(): Promise<Testimonial[]> {
+  return (await readStrict<Testimonial[]>(TESTIMONIALS_KEY)) ?? [];
+}
+
+/** Never saved → DEFAULT_FAQS, so the owner's first edit starts from the defaults. */
+export async function getFAQsForWrite(): Promise<FAQItem[]> {
+  return (await readStrict<FAQItem[]>(FAQS_KEY)) ?? DEFAULT_FAQS;
+}
+
+export async function getOwnerFlagsForWrite(): Promise<StoredOwnerFlags> {
+  return (await readStrict<StoredOwnerFlags>(FEATURE_FLAGS_KEY)) ?? {};
+}
+
+export async function getSiteSettingsForWrite(): Promise<SiteSettings> {
+  const settings = await readStrict<SiteSettings>(SETTINGS_KEY);
+  return settings ? { ...DEFAULT_SETTINGS, ...settings } : DEFAULT_SETTINGS;
 }
 
 // ---- writes (used by protected admin routes) ----
 export async function saveGallery(list: GalleryItem[]): Promise<void> {
-  const env = await getEnv();
-  await env.kayak_CMS_KV.put(GALLERY_KEY, JSON.stringify(list));
+  await write(GALLERY_KEY, list);
 }
 
 export async function saveFeaturedGallery(list: GalleryItem[]): Promise<void> {
-  const env = await getEnv();
-  await env.kayak_CMS_KV.put(FEATURED_GALLERY_KEY, JSON.stringify(list));
+  await write(FEATURED_GALLERY_KEY, list);
 }
 
 export async function saveTestimonials(list: Testimonial[]): Promise<void> {
-  const env = await getEnv();
-  await env.kayak_CMS_KV.put(TESTIMONIALS_KEY, JSON.stringify(list));
+  await write(TESTIMONIALS_KEY, list);
 }
 
 export async function saveFAQs(list: FAQItem[]): Promise<void> {
-  const env = await getEnv();
-  await env.kayak_CMS_KV.put(FAQS_KEY, JSON.stringify(list));
+  await write(FAQS_KEY, list);
 }
 
 export async function saveSiteSettings(settings: SiteSettings): Promise<void> {
-  const env = await getEnv();
-  await env.kayak_CMS_KV.put(SETTINGS_KEY, JSON.stringify(settings));
+  await write(SETTINGS_KEY, settings);
+}
+
+export async function saveBookingSettings(settings: BookingSettings): Promise<void> {
+  await write(BOOKING_SETTINGS_KEY, settings);
+}
+
+export async function saveOwnerFlags(flags: StoredOwnerFlags): Promise<void> {
+  await write(FEATURE_FLAGS_KEY, flags);
 }
 
 export function getContactLinks(settings?: Partial<SiteSettings>) {
@@ -152,16 +206,21 @@ export function getContactLinks(settings?: Partial<SiteSettings>) {
   const operatingHours = settings?.operatingHours || DEFAULT_SETTINGS.operatingHours!;
   const tourPricingNotice = settings?.tourPricingNotice || DEFAULT_SETTINGS.tourPricingNotice!;
 
-  const waDigits = (whatsappNumber || '').replace(/\D/g, '');
-  const waUrl = waDigits ? `https://wa.me/${waDigits}?text=Hello!` : 'https://wa.me/94761122261?text=Hello!';
+  // If a saved value has no usable digits (e.g. "N/A"), fall back to the defaults
+  // rather than to separate hard-coded numbers.
+  const waDigits =
+    whatsappNumber.replace(/\D/g, '') || DEFAULT_SETTINGS.whatsappNumber!.replace(/\D/g, '');
+  const waUrl = `https://wa.me/${waDigits}?text=Hello!`;
 
-  const telDigits = (phoneNumber || '').replace(/[^\d+]/g, '');
-  const telUrl = telDigits ? `tel:${telDigits}` : 'tel:+94761122261';
+  const telDigits =
+    phoneNumber.replace(/[^\d+]/g, '') || DEFAULT_SETTINGS.phoneNumber!.replace(/[^\d+]/g, '');
+  const telUrl = `tel:${telDigits}`;
 
-  const mailtoUrl = email ? `mailto:${email}` : 'mailto:hello@kayakadventure.lk';
+  const mailtoUrl = `mailto:${email}`;
 
   return {
     whatsappNumber,
+    waDigits,   // for wa.me links with a custom prefilled message
     phoneNumber,
     email,
     operatingHours,

@@ -5,8 +5,10 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import Section from "../shared/Section";
 import Reveal from "../shared/Reveal";
+import { WhatsAppIcon } from "../shared/NavbarIcons";
 import type { SiteSettings } from "@/lib/types";
 import { getContactLinks } from "@/lib/content";
+import { useFeatures } from "../shared/FeaturesProvider";
 
 interface HeroProps {
   settings?: SiteSettings;
@@ -14,6 +16,7 @@ interface HeroProps {
 
 export default function Hero({ settings }: HeroProps = {}) {
   const contact = getContactLinks(settings);
+  const features = useFeatures();
   return (
     <Section
       className="min-h-screen flex flex-col justify-between bg-sky-50"
@@ -110,13 +113,24 @@ export default function Hero({ settings }: HeroProps = {}) {
             </p>
           </Reveal>
 
-          {/* CTA Button using shadcn Button */}
+          {/* CTAs: book online (primary, only when online booking is enabled) + WhatsApp */}
           <Reveal variant="fade-up" delay={550} duration={700}>
-            <div className="flex select-none">
-              <Link href={contact.waUrl} target="_blank" rel="noopener noreferrer">
-                <Button variant="cta" size="cta">
-                  Contact Us
-                </Button>
+            <div className="flex flex-wrap items-center gap-3 select-none">
+              {features.onlineBooking && (
+                <Link href="/book">
+                  <Button variant="cta" size="cta">
+                    Book Now
+                  </Button>
+                </Link>
+              )}
+              <Link
+                href={contact.waUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 h-11.5 px-5 rounded-full border border-zinc-950 bg-zinc-950 font-sans font-medium tracking-wide text-[14px] sm:text-[15px] text-white shadow-md transition-all duration-500 ease-in-out hover:bg-brand hover:border-brand hover:shadow-lg active:scale-95"
+              >
+                <WhatsAppIcon className="size-4" />
+                Contact Us
               </Link>
             </div>
           </Reveal>

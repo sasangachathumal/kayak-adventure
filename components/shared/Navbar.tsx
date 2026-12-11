@@ -4,21 +4,27 @@ import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
+import { CalendarCheck } from "lucide-react";
 import { WhatsAppIcon, FacebookIcon } from "./NavbarIcons";
 import NavbarOverlay from "./NavbarOverlay";
 import AnnouncementBar from "./AnnouncementBar";
 import { Button } from "@/components/ui/button";
 import type { AnnouncementBar as AnnouncementBarType, SiteSettings } from "@/lib/types";
 import { getContactLinks } from "@/lib/content";
+import { useFeatures } from "./FeaturesProvider";
 
 type MenuState = "closed" | "opening" | "open" | "closing";
 
 const navigationItems = [
-  { label: "Home",     href: "/",         index: 0 },
-  { label: "Gallery",  href: "/gallery",  index: 1 },
-  { label: "About Us", href: "/about",    index: 2 },
-  { label: "Contact",  href: "/contact",  index: 3 },
+  { label: "Home",        href: "/",         index: 0 },
+  { label: "Gallery",     href: "/gallery",  index: 1 },
+  { label: "About Us",    href: "/about",    index: 2 },
+  { label: "Book a Tour", href: "/book",     index: 3 },
+  { label: "Contact",     href: "/contact",  index: 4 },
 ];
+
+// Pages whose hero is dark, so the logo starts out white.
+const DARK_HERO_PATHS = ["/gallery", "/about", "/contact", "/book"];
 
 interface NavbarProps {
   announcement?: AnnouncementBarType;
@@ -29,14 +35,36 @@ export default function Navbar({ announcement, settings }: NavbarProps = {}) {
   const pathname = usePathname();
   const effectiveAnnouncement = announcement || settings?.announcement;
   const contact = getContactLinks(settings);
+  const features = useFeatures();
+  // "Book a Tour" only when online booking is enabled; indexes drive the menu animation delays.
+  const menuItems = (features.onlineBooking ? navigationItems : navigationItems.filter((i) => i.href !== "/book"))
+    .map((item, index) => ({ ...item, index }));
   const [menuState, setMenuState] = useState<MenuState>("closed");
   const [navVisible, setNavVisible] = useState(true);
   const [scrolled, setScrolled] = useState(false);
   const lastScrollY = useRef(0);
   const ticking = useRef(false);
+  // The close animation's timer; cleared on reopen so a stale timer can't hide a reopened menu.
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearCloseTimer = () => {
+    if (closeTimer.current) {
+      clearTimeout(closeTimer.current);
+      closeTimer.current = null;
+    }
+  };
+
+  // On unmount: drop a pending close timer and release the scroll lock.
+  useEffect(() => {
+    return () => {
+      if (closeTimer.current) clearTimeout(closeTimer.current);
+      document.body.style.overflow = "";
+    };
+  }, []);
 
   // ─── Open / Close handlers ────────────────────────────────────────────────
   const handleOpen = () => {
+    clearCloseTimer();
     setMenuState("opening");
     document.body.style.overflow = "hidden";
     requestAnimationFrame(() => {
@@ -49,13 +77,19 @@ export default function Navbar({ announcement, settings }: NavbarProps = {}) {
   const handleClose = () => {
     setMenuState("closing");
     document.body.style.overflow = "";
-    setTimeout(() => setMenuState("closed"), 750);
+    clearCloseTimer();
+    closeTimer.current = setTimeout(() => {
+      closeTimer.current = null;
+      setMenuState("closed");
+    }, 750);
   };
 
   const isOpening = menuState === "opening";
   const isOpen    = menuState === "open";
   const isClosing = menuState === "closing";
   const isVisible = isOpening || isOpen || isClosing;
+  const darkHero = DARK_HERO_PATHS.includes(pathname);
+  const lightLogo = darkHero && !scrolled && !isOpen && !isOpening;
 
   // ─── Disable right-click for images globally ─────────────────────────────────
   useEffect(() => {
@@ -166,12 +200,12 @@ export default function Navbar({ announcement, settings }: NavbarProps = {}) {
           </div>
           <div className="flex flex-col justify-center -space-y-0.5">
             <span className={`font-logo text-[32px] leading-none tracking-normal transition-colors duration-300 ${
-              (pathname === "/gallery" || pathname === "/about" || pathname === "/contact") && !scrolled && !isOpen && !isOpening ? "text-white" : "text-zinc-900"
+              lightLogo ? "text-white" : "text-zinc-900"
             }`}>
               KAYAK
             </span>
             <span className={`font-sans text-[9px] font-bold tracking-[0.43em] leading-none transition-colors duration-300 mt-0.5 ${
-              (pathname === "/gallery" || pathname === "/about" || pathname === "/contact") && !scrolled && !isOpen && !isOpening ? "text-white/90" : "text-zinc-800"
+              lightLogo ? "text-white/90" : "text-zinc-800"
             }`}>
               ADVENTURE
             </span>
@@ -179,7 +213,23 @@ export default function Navbar({ announcement, settings }: NavbarProps = {}) {
         </Link>
 
         {/* Action button & menu toggle grouped on the right */}
-        <div className="flex items-center gap-5 md:gap-6">
+        <div className="flex items-center gap-3 min-[400px]:gap-5 md:gap-6">
+          {/* Book Now pill — hidden on /book itself and on very narrow screens
+              (the menu's "Book a Tour" link covers those) */}
+          {features.onlineBooking && pathname !== "/book" && (
+            <Link
+              href="/book"
+              className={`
+                max-[359px]:hidden inline-flex items-center justify-center gap-1.5 h-11.5 px-4 md:px-5 rounded-full bg-brand text-white font-sans font-semibold text-[13px] md:text-[14px] tracking-wide shadow-md shadow-brand/30 select-none transition-all duration-300 hover:bg-brand-hover hover:shadow-lg hover:shadow-brand/40 hover:scale-105 active:scale-95
+                ${isOpen || isOpening ? "opacity-0 scale-95 pointer-events-none" : "opacity-100 scale-100"}
+              `}
+            >
+              <CalendarCheck className="hidden md:block size-4" aria-hidden="true" />
+              <span className="min-[400px]:hidden">Book</span>
+              <span className="hidden min-[400px]:inline">Book Now</span>
+            </Link>
+          )}
+
           {/* Desktop-only Social Pill */}
           <div 
             className={`
@@ -233,7 +283,7 @@ export default function Navbar({ announcement, settings }: NavbarProps = {}) {
         isOpening={isOpening}
         isClosing={isClosing}
         handleClose={handleClose}
-        navigationItems={navigationItems}
+        navigationItems={menuItems}
         settings={settings}
       />
     </>

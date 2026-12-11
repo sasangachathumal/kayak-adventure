@@ -8,6 +8,7 @@ import {
   type PlatformConfig,
 } from "@/components/shared/PlatformIcons";
 import type { Testimonial, TestimonialPlatform } from "@/lib/types";
+import { AVATAR_TYPES } from "@/lib/media-types";
 
 interface EditTestimonialModalProps {
   testimonial: Testimonial | null;
@@ -190,6 +191,11 @@ function EditTestimonialForm({
                 <span>Hidden</span>
               </button>
             </div>
+            {hidden && testimonial.avatarKey && (
+              <p className="mt-2 text-[11px] leading-snug text-zinc-500">
+                Hiding removes the review from the website. Anyone who already has the avatar photo link can still open it.
+              </p>
+            )}
           </div>
         </div>
 
@@ -242,7 +248,7 @@ function EditTestimonialForm({
             )}
             <input
               type="file"
-              accept="image/*"
+              accept={AVATAR_TYPES.join(",")}
               onChange={(e) => setAvatar(e.target.files?.[0] || null)}
               className="block w-full text-xs text-zinc-500 file:mr-3 sm:file:mr-4 file:py-2 file:px-3 sm:file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-zinc-100 file:text-zinc-700 hover:file:bg-zinc-200 cursor-pointer transition-colors"
             />

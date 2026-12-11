@@ -80,12 +80,12 @@ What is **not** a flag:
 - **Never add `FEATURE_*` to `vars` in `wrangler.jsonc`.** A value there overrides the dashboard on every deploy.
 
 **PR previews:**
-- PR previews are uploaded with `wrangler versions upload`.
-- The Cloudflare docs don't say whether that keeps dashboard variables. This must be confirmed on staging (§6).
-- If previews lose them, set the staging value in `env.staging.vars` instead. Staging toggles then go through a commit.
+- PR previews are uploaded with `wrangler versions upload`. They **keep dashboard variables** (verified on staging, 2026-12-11).
+- A preview keeps the variables it was uploaded with. After changing a staging variable, re-run the PR preview workflow so the preview picks it up.
+- The dashboard's "Update your Wrangler configuration with these changes" message can be ignored for `FEATURE_*`: `keep_vars` handles it.
 
 **First production launch (decided 2026-12-11):**
-1. Merge with booking **off**.
+1. Merge with booking **off**. The developer adds `FEATURE_ONLINE_BOOKING=false` to production up front; a missing value would also mean off.
 2. Set the production `TURNSTILE_SECRET_KEY` ([booking-setup.md B3](booking-setup.md)).
 3. Set `FEATURE_ONLINE_BOOKING=on`.
 4. Make a test booking.
@@ -123,4 +123,5 @@ What is **not** a flag:
 | Date | Change |
 |---|---|
 | 2026-12-10 | Proposal: one layer of owner switches in KV (not built). |
-| 2026-12-11 | Redesigned with two layers (developer platform variables + owner switches) and **built** for booking: `FEATURE_ONLINE_BOOKING`, owner switches `onlineBooking` and `customerCancel`, `keep_vars` in `wrangler.jsonc`. **To verify on staging:** whether PR preview uploads keep dashboard variables. |
+| 2026-12-11 | Redesigned with two layers (developer platform variables + owner switches) and **built** for booking: `FEATURE_ONLINE_BOOKING`, owner switches `onlineBooking` and `customerCancel`, `keep_vars` in `wrangler.jsonc`. |
+| 2026-12-11 | Verified on staging: PR preview uploads keep dashboard variables; booking shows on the preview with `FEATURE_ONLINE_BOOKING=on` set only in the dashboard. |

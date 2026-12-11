@@ -101,7 +101,7 @@ After B3, and after a quick check that the site deployed:
 
 To take the whole feature off again, set the value to `off` and deploy. Nothing is deleted. To only *pause* new requests, use the owner's switch in Admin → Settings → **Website Features** instead.
 
-Staging works the same way on **`kayak-adventure-staging`**. Check once that a re-run PR preview still has booking on (whether preview uploads keep dashboard variables is unconfirmed; see feature-flags.md §3).
+Staging works the same way on **`kayak-adventure-staging`** (done 2026-12-11; PR previews keep the variable). After changing a staging variable, re-run the PR preview workflow. Don't copy `FEATURE_*` into `wrangler.jsonc`, even though the dashboard suggests it; `keep_vars` keeps it.
 
 ### B4. Local development (`.dev.vars`)
 Add the Turnstile **test** keys to your local `.dev.vars` (see `.dev.vars.example`). They always pass and work on `localhost`; the real site keys don't:

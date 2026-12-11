@@ -91,6 +91,18 @@ npx wrangler secret put TURNSTILE_SECRET_KEY
 ```
 If it fails with *"the latest version of your Worker isn't currently deployed"*: before step 1, PR previews uploaded versions to the production Worker, so its latest version isn't the deployed one. Run it again after the next production deploy (a merge into `prod`). From step 1 on, previews go to staging, so this doesn't happen again. **Needed before PR #11 (or any branch with step 3) is merged into `prod`:** without it, the production booking form rejects every request ("The security check failed"). Order: merge → production deploy → `secret put` right away. The site now links to `/book` (Book Now buttons, step 7a), so keep the gap short: until the secret is set, visitors who try to book see "The security check failed".
 
+**Update 2026-12-11:** online booking now ships **switched off** in production ([feature-flags.md](feature-flags.md)), so there is no gap: visitors see no Book Now buttons until B5.
+
+### B5. Switch online booking on (production)
+After B3, and after a quick check that the site deployed:
+1. Cloudflare dashboard → **Workers & Pages** → **`kayak-adventure`** → **Settings** → **Variables and Secrets** → **Add**: type **Text**, name `FEATURE_ONLINE_BOOKING`, value `on` → **Deploy**.
+2. Make one real test booking, check it in the admin Bookings tab, then cancel it with its manage link.
+3. Fill in Admin → Settings → **Booking settings** (prices and templates).
+
+To take the whole feature off again, set the value to `off` and deploy. Nothing is deleted. To only *pause* new requests, use the owner's switch in Admin → Settings → **Website Features** instead.
+
+Staging works the same way on **`kayak-adventure-staging`**. Check once that a re-run PR preview still has booking on (whether preview uploads keep dashboard variables is unconfirmed; see feature-flags.md §3).
+
 ### B4. Local development (`.dev.vars`)
 Add the Turnstile **test** keys to your local `.dev.vars` (see `.dev.vars.example`). They always pass and work on `localhost`; the real site keys don't:
 ```

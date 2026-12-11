@@ -274,6 +274,10 @@ The event is `cancelled` with actor `customer` (no reason). Both methods are rat
 - Confirmed within 24 h: "can no longer be cancelled online… message us on WhatsApp". Every state has a **Message us on WhatsApp** button (prefilled "Hi! About my booking KA-…"); final statuses also link to `/book`.
 - Unknown or malformed link: "Booking not found" with WhatsApp; a D1 error: "Something went wrong… refresh".
 
+### Feature switches ([feature-flags.md](feature-flags.md), 2026-12-11)
+- **Developer's platform switch** `FEATURE_ONLINE_BOOKING` (Worker variable, default off): when off, booking behaves as if it wasn't built. Entry points are hidden, `/book` and `/booking/<token>` are 404, booking APIs are 404, and the admin has no Bookings tab or Booking settings. Data is untouched.
+- **Owner's switches** (Admin → Settings → Website Features): **Accept online booking requests** off → `/book` shows a paused card and `POST /api/bookings` returns `503`, while the Book Now buttons stay. **Customers can cancel online** off → manage links ask the customer to cancel on WhatsApp, and the cancel API returns `403` (`ManageView.cancelOff`).
+
 ### Admin: **Bookings** tab
 - **First tab, and the one `/admin` opens on** (owner's choice, 2026-12-08). The tab shows a badge with the pending count (desktop and mobile).
 - **Filters:** chips for **Pending** (default), **Upcoming**, **Past** and **All** (see the API above), plus search by name, email or ref, a Refresh button and **Load more**.
@@ -460,6 +464,7 @@ Owner's decisions, 2026-12-08. A separate feature, built only after the booking 
 | 2026-12-03 | Initial design (Phase 1 + Phase 2 outline). |
 | 2026-12-05 | Step 1: staging environment added. The D1 binding is named `kayak_adventure_db` (matching the existing naming style) instead of `DB`. Resource IDs recorded in §3. Staging uses the same binding names as production. |
 | 2026-12-05 | Owner confirmed the defaults. D-A2 is now LKR by default, with USD/AUD/RUB selectable on confirm. D-A4 is now 6 months ahead. Reply-To and owner alerts use `hello@kayakadventure.lk`, forwarded via Email Routing. `SITE_URL` = `https://kayakadventure.lk`. Privacy note drafted. |
+| 2026-12-11 | Feature switches built ([feature-flags.md](feature-flags.md)): booking is gated by the developer's `FEATURE_ONLINE_BOOKING` Worker variable (default off; production launches off and is switched on after the Turnstile secret, [booking-setup.md B5](booking-setup.md)) and by the owner's switches `onlineBooking` (pause) and `customerCancel`. `toManageView()` takes `{ cancelOff, now }`; `ManageView` gains `cancelOff`. |
 | 2026-12-10 | Pre-production audit fixes: tighter email check (§9); the customer cancel is also guarded on `updated_at` (`transition(…, expectedUpdatedAt)`), so an owner reschedule between the read and the update gives a `409` instead of cancelling inside the 24 h cutoff. Site-wide security headers in `next.config.ts` (`/booking/*` keeps `no-referrer`). |
 | 2026-12-10 | Going to production without emails (owner's decision): customer text no longer promises email only. The /book description and hero, the success screen, the "How it works" step ("We confirm with you") and the manage page's pending text now say WhatsApp or email. |
 | 2026-12-10 | Manage page layout (owner's request): the site navbar, hero and full footer are replaced by a slim page-only header (logo, WhatsApp, Facebook; static) and footer (phone, email, copyright); the booking ref is now the page's `<h1>`. Added **Get directions** (pending and confirmed only) to the meeting-point coordinates, now shared as `BUSINESS_GEO` in `lib/seo.ts`. The navbar's `/booking/` dark-hero case was removed; `BookPageHero`'s optional props stay (unused). |

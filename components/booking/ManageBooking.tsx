@@ -120,7 +120,9 @@ export default function ManageBooking({ token, initial, loadFailed, settings, di
 
   // ── Booking ──────────────────────────────────────────────────────────────────
   const active = view.status === "pending" || view.status === "confirmed";
-  const lateForOnlineCancel = view.status === "confirmed" && !view.canCancel;
+  const lateForOnlineCancel = !view.cancelOff && view.status === "confirmed" && !view.canCancel;
+  // The owner has turned off online cancelling: say how to cancel instead
+  const cancelOffNote = view.cancelOff && active && !cancelled;
 
   return (
     <Section className="bg-[#f0efeb] py-10 sm:py-16" containerClassName="flex justify-center px-5 min-[400px]:px-8">
@@ -254,6 +256,13 @@ export default function ManageBooking({ token, initial, loadFailed, settings, di
                 </>
               )}
             </div>
+          )}
+
+          {cancelOffNote && (
+            <p className="flex gap-3 font-sans text-[13.5px] text-zinc-700 bg-[#f7f6f3] border border-zinc-200/60 rounded-xl px-4 py-3">
+              <Info className="size-5 shrink-0 text-zinc-500 mt-px" />
+              Need to cancel? Please message us on WhatsApp and we&apos;ll take care of it.
+            </p>
           )}
 
           {lateForOnlineCancel && (

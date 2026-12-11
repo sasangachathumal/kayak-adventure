@@ -11,9 +11,10 @@ interface AdminHeaderProps {
   onTabChange: (tab: AdminTab) => void;
   onLogout: () => void;
   badges?: Partial<Record<AdminTab, number>>;
+  hiddenTabs?: AdminTab[];
 }
 
-export default function AdminHeader({ activeTab, onTabChange, onLogout, badges }: AdminHeaderProps) {
+export default function AdminHeader({ activeTab, onTabChange, onLogout, badges, hiddenTabs }: AdminHeaderProps) {
   return (
     <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md shadow-xs">
       <div className="max-w-[1440px] mx-auto px-4 sm:px-8 md:px-16 h-16 sm:h-18 flex items-center justify-between gap-4">
@@ -45,7 +46,7 @@ export default function AdminHeader({ activeTab, onTabChange, onLogout, badges }
 
         {/* Center: Desktop Navigation Tabs */}
         <div className="hidden md:flex items-center justify-center">
-          <AdminDesktopTabs activeTab={activeTab} onTabChange={onTabChange} badges={badges} />
+          <AdminDesktopTabs activeTab={activeTab} onTabChange={onTabChange} badges={badges} hiddenTabs={hiddenTabs} />
         </div>
 
         {/* Right: Actions */}

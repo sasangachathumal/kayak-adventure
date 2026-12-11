@@ -102,7 +102,11 @@ export type ManageView = Pick<
   | 'priceCurrency'
   | 'ownerMessage'
   | 'rescheduled'
-> & { canCancel: boolean };
+> & {
+  canCancel: boolean;
+  /** The owner has turned off online cancelling (owner switch `customerCancel`). */
+  cancelOff: boolean;
+};
 
 /** A reusable text the owner picks in the admin action form (placeholders: see lib/bookings/suggest.ts). */
 export type MessageTemplate = { id: string; title: string; body: string };

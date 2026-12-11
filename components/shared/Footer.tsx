@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import ScrambleText from "../animations/ScrambleText";
 import type { SiteSettings } from "@/lib/types";
 import { getContactLinks } from "@/lib/content";
+import { useFeatures } from "./FeaturesProvider";
 
 // WhatsApp Brand SVG Icon
 const WhatsAppIcon = ({ className = "size-5" }: { className?: string }) => (
@@ -31,6 +32,7 @@ interface FooterProps {
 export default function Footer({ settings }: FooterProps = {}) {
   const currentYear = new Date().getFullYear();
   const contact = getContactLinks(settings);
+  const features = useFeatures();
 
   return (
     <Section
@@ -155,14 +157,16 @@ export default function Footer({ settings }: FooterProps = {}) {
             </div>
           </Reveal>
 
-          {/* Book online */}
-          <Reveal variant="fade-up" delay={300} duration={700} className="mt-8">
-            <Link href="/book" className="select-none">
-              <Button variant="cta" size="cta">
-                Book Now
-              </Button>
-            </Link>
-          </Reveal>
+          {/* Book online (only when online booking is enabled on the site) */}
+          {features.onlineBooking && (
+            <Reveal variant="fade-up" delay={300} duration={700} className="mt-8">
+              <Link href="/book" className="select-none">
+                <Button variant="cta" size="cta">
+                  Book Now
+                </Button>
+              </Link>
+            </Reveal>
+          )}
         </div>
 
       </div>

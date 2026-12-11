@@ -11,6 +11,7 @@ import AnnouncementBar from "./AnnouncementBar";
 import { Button } from "@/components/ui/button";
 import type { AnnouncementBar as AnnouncementBarType, SiteSettings } from "@/lib/types";
 import { getContactLinks } from "@/lib/content";
+import { useFeatures } from "./FeaturesProvider";
 
 type MenuState = "closed" | "opening" | "open" | "closing";
 
@@ -34,6 +35,10 @@ export default function Navbar({ announcement, settings }: NavbarProps = {}) {
   const pathname = usePathname();
   const effectiveAnnouncement = announcement || settings?.announcement;
   const contact = getContactLinks(settings);
+  const features = useFeatures();
+  // "Book a Tour" only when online booking is enabled; indexes drive the menu animation delays.
+  const menuItems = (features.onlineBooking ? navigationItems : navigationItems.filter((i) => i.href !== "/book"))
+    .map((item, index) => ({ ...item, index }));
   const [menuState, setMenuState] = useState<MenuState>("closed");
   const [navVisible, setNavVisible] = useState(true);
   const [scrolled, setScrolled] = useState(false);
@@ -211,7 +216,7 @@ export default function Navbar({ announcement, settings }: NavbarProps = {}) {
         <div className="flex items-center gap-3 min-[400px]:gap-5 md:gap-6">
           {/* Book Now pill — hidden on /book itself and on very narrow screens
               (the menu's "Book a Tour" link covers those) */}
-          {pathname !== "/book" && (
+          {features.onlineBooking && pathname !== "/book" && (
             <Link
               href="/book"
               className={`
@@ -278,7 +283,7 @@ export default function Navbar({ announcement, settings }: NavbarProps = {}) {
         isOpening={isOpening}
         isClosing={isClosing}
         handleClose={handleClose}
-        navigationItems={navigationItems}
+        navigationItems={menuItems}
         settings={settings}
       />
     </>

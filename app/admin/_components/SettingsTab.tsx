@@ -5,12 +5,18 @@ import { Loader2, Save, Bell, Phone, ArrowUpRight } from 'lucide-react';
 import type { SiteSettings } from '@/lib/types';
 import type { BookingSettings } from '@/lib/bookings/types';
 import BookingSettingsCard from './BookingSettingsCard';
+import FeatureFlagsCard from './FeatureFlagsCard';
+import type { OwnerFlags, PlatformFeatures } from '@/lib/flags';
 
 interface SettingsTabProps {
   settings: SiteSettings;
   setSettings: React.Dispatch<React.SetStateAction<SiteSettings>>;
   bookingSettings: BookingSettings;
   setBookingSettings: React.Dispatch<React.SetStateAction<BookingSettings>>;
+  /** Developer's platform switches (read-only here) and the owner's own switches */
+  platform: PlatformFeatures;
+  ownerFlags: OwnerFlags;
+  setOwnerFlags: React.Dispatch<React.SetStateAction<OwnerFlags>>;
   showFeedback: (type: 'success' | 'error', message: string) => void;
 }
 
@@ -19,6 +25,9 @@ export default function SettingsTab({
   setSettings,
   bookingSettings,
   setBookingSettings,
+  platform,
+  ownerFlags,
+  setOwnerFlags,
   showFeedback,
 }: SettingsTabProps) {
   const [announcementEnabled, setAnnouncementEnabled] = React.useState(
@@ -300,12 +309,17 @@ export default function SettingsTab({
       </div>
     </form>
 
-    {/* 3. Booking settings: separate form and save (admin-only KV key) */}
-    <BookingSettingsCard
-      bookingSettings={bookingSettings}
-      setBookingSettings={setBookingSettings}
-      showFeedback={showFeedback}
-    />
+    {/* 3. Website features: the owner's switches (each saves on its own) */}
+    <FeatureFlagsCard platform={platform} owner={ownerFlags} setOwner={setOwnerFlags} showFeedback={showFeedback} />
+
+    {/* 4. Booking settings: separate form and save (admin-only KV key); only when booking is enabled */}
+    {platform.onlineBooking && (
+      <BookingSettingsCard
+        bookingSettings={bookingSettings}
+        setBookingSettings={setBookingSettings}
+        showFeedback={showFeedback}
+      />
+    )}
     </div>
   );
 }

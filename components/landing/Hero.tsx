@@ -8,6 +8,7 @@ import Reveal from "../shared/Reveal";
 import { WhatsAppIcon } from "../shared/NavbarIcons";
 import type { SiteSettings } from "@/lib/types";
 import { getContactLinks } from "@/lib/content";
+import { useFeatures } from "../shared/FeaturesProvider";
 
 interface HeroProps {
   settings?: SiteSettings;
@@ -15,6 +16,7 @@ interface HeroProps {
 
 export default function Hero({ settings }: HeroProps = {}) {
   const contact = getContactLinks(settings);
+  const features = useFeatures();
   return (
     <Section
       className="min-h-screen flex flex-col justify-between bg-sky-50"
@@ -111,14 +113,16 @@ export default function Hero({ settings }: HeroProps = {}) {
             </p>
           </Reveal>
 
-          {/* CTAs: book online (primary) + WhatsApp (secondary) */}
+          {/* CTAs: book online (primary, only when online booking is enabled) + WhatsApp */}
           <Reveal variant="fade-up" delay={550} duration={700}>
             <div className="flex flex-wrap items-center gap-3 select-none">
-              <Link href="/book">
-                <Button variant="cta" size="cta">
-                  Book Now
-                </Button>
-              </Link>
+              {features.onlineBooking && (
+                <Link href="/book">
+                  <Button variant="cta" size="cta">
+                    Book Now
+                  </Button>
+                </Link>
+              )}
               <Link
                 href={contact.waUrl}
                 target="_blank"

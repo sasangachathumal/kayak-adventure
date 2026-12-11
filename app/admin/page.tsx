@@ -9,6 +9,7 @@ import {
   getBookingSettings,
 } from '@/lib/content';
 import { countPending } from '@/lib/bookings/repo';
+import { getFeatureState } from '@/lib/features';
 import AdminDashboard from './AdminDashboard';
 
 export const dynamic = 'force-dynamic';
@@ -28,18 +29,24 @@ export default async function AdminPage({ searchParams }: Props) {
     redirect(bookingId ? `/admin/login?next=${encodeURIComponent(`/admin?booking=${bookingId}`)}` : '/admin/login');
   }
 
+  // Booking parts only when online booking is enabled on the site (developer's switch)
+  const features = await getFeatureState();
+  const bookingEnabled = features.platform.onlineBooking;
+
   const [gallery, featuredGallery, testimonials, faqs, settings, bookingSettings, pendingBookings] = await Promise.all([
     getGallery(),
     getFeaturedGallery(),
     getTestimonialsForSite(), // null = never saved (or KV error): the site shows built-in reviews
     getFAQs(),
     getSiteSettings(),
-    getBookingSettings(),
+    bookingEnabled ? getBookingSettings() : Promise.resolve({}),
     // Only the badge count; the Bookings tab loads its own data.
-    countPending().catch((err: unknown) => {
-      console.error('Admin: could not count pending bookings', err);
-      return 0;
-    }),
+    bookingEnabled
+      ? countPending().catch((err: unknown) => {
+          console.error('Admin: could not count pending bookings', err);
+          return 0;
+        })
+      : Promise.resolve(0),
   ]);
 
   return (
@@ -52,7 +59,9 @@ export default async function AdminPage({ searchParams }: Props) {
       settings={settings}
       bookingSettings={bookingSettings}
       pendingBookings={pendingBookings}
-      openBookingId={bookingId}
+      openBookingId={bookingEnabled ? bookingId : null}
+      platform={features.platform}
+      ownerFlags={features.owner}
     />
   );
 }

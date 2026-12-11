@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isAuthed } from '@/lib/auth';
+import { bookingNotEnabled } from '@/lib/features';
 import { deleteBooking, getBookingById, listEvents, transition } from '@/lib/bookings/repo';
 import { validateOwnerAction } from '@/lib/bookings/validation';
 
@@ -17,6 +18,7 @@ const notFound = () => NextResponse.json({ error: 'Booking not found. It may hav
 
 export async function GET(_req: NextRequest, { params }: Context) {
   if (!(await isAuthed())) return unauthorized();
+  if (await bookingNotEnabled()) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   const { id } = await params;
   try {
     const booking = await getBookingById(id);
@@ -31,6 +33,7 @@ export async function GET(_req: NextRequest, { params }: Context) {
 
 export async function PATCH(req: NextRequest, { params }: Context) {
   if (!(await isAuthed())) return unauthorized();
+  if (await bookingNotEnabled()) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   const { id } = await params;
   const body = await req.json().catch(() => null);
 
@@ -60,6 +63,7 @@ export async function PATCH(req: NextRequest, { params }: Context) {
 
 export async function DELETE(_req: NextRequest, { params }: Context) {
   if (!(await isAuthed())) return unauthorized();
+  if (await bookingNotEnabled()) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   const { id } = await params;
   try {
     if (!(await deleteBooking(id))) return notFound();

@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { buildMetadata } from "@/lib/seo";
 import { getEnv } from "@/lib/cf";
 import { getSiteSettings } from "@/lib/content";
+import { getFeatureState, ownerFlagOn } from "@/lib/features";
 import { bookingDateRange } from "@/lib/bookings/validation";
 import Navbar from "@/components/shared/Navbar";
 import BookPageHero from "@/components/book/BookPageHero";
 import BookingForm from "@/components/book/BookingForm";
+import BookingPaused from "@/components/book/BookingPaused";
 import Footer from "@/components/shared/Footer";
 import ScrollToTop from "@/components/shared/ScrollToTop";
 import Preloader from "@/components/shared/Preloader";
@@ -32,7 +35,11 @@ export const dynamic = "force-dynamic";
 
 // ─── Book Page ────────────────────────────────────────────────────────────────
 export default async function BookPage() {
-  const settings = await getSiteSettings();
+  const [settings, features] = await Promise.all([getSiteSettings(), getFeatureState()]);
+  // Not enabled on this site (developer's switch): the page doesn't exist.
+  if (!features.platform.onlineBooking) notFound();
+  // Paused by the owner: the page stays (Book Now buttons lead here) but shows WhatsApp instead.
+  const accepting = ownerFlagOn(features, "onlineBooking");
 
   // Read at request time (not baked into the build), so each environment uses its own key.
   let turnstileSiteKey = "";
@@ -51,7 +58,11 @@ export default async function BookPage() {
       <ScrollToTop />
       <Navbar settings={settings} />
       <BookPageHero />
-      <BookingForm settings={settings} turnstileSiteKey={turnstileSiteKey} minDate={min} maxDate={max} />
+      {accepting ? (
+        <BookingForm settings={settings} turnstileSiteKey={turnstileSiteKey} minDate={min} maxDate={max} />
+      ) : (
+        <BookingPaused settings={settings} />
+      )}
       <Footer settings={settings} />
     </main>
   );

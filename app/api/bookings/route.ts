@@ -5,14 +5,28 @@ import { verifyTurnstile } from '@/lib/turnstile';
 import { validateBookingRequest } from '@/lib/bookings/validation';
 import { generateManageToken, hashManageToken } from '@/lib/bookings/tokens';
 import { createBooking } from '@/lib/bookings/repo';
+import { getFeatureState, ownerFlagOn } from '@/lib/features';
 
 // POST /api/bookings: a customer's booking request from /book (docs/booking-feature.md §6).
-// Order: rate limit → Turnstile → validation → insert. Emails come in delivery step 5.
+// Order: feature switches → rate limit → Turnstile → validation → insert. Emails come in step 5.
+// Feature switches (lib/flags.ts): online booking not enabled on the site → 404; paused by the
+// owner → 503.
 
 const SAVE_FAILED =
   "We couldn't send your request just now. Please try again, or message us on WhatsApp.";
 
 export async function POST(req: NextRequest) {
+  const features = await getFeatureState();
+  if (!features.platform.onlineBooking) {
+    return NextResponse.json({ error: 'Not found.' }, { status: 404 });
+  }
+  if (!ownerFlagOn(features, 'onlineBooking')) {
+    return NextResponse.json(
+      { error: 'Online booking is paused at the moment. Please message us on WhatsApp.' },
+      { status: 503 },
+    );
+  }
+
   let env;
   try {
     env = await getEnv();

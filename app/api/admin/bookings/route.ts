@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isAuthed } from '@/lib/auth';
+import { bookingNotEnabled } from '@/lib/features';
 import { BOOKING_FILTERS, countPending, listBookings, type BookingFilter } from '@/lib/bookings/repo';
 import { colomboToday } from '@/lib/bookings/dates';
 
@@ -8,6 +9,7 @@ import { colomboToday } from '@/lib/bookings/dates';
 
 export async function GET(req: NextRequest) {
   if (!(await isAuthed())) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (await bookingNotEnabled()) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
   const params = req.nextUrl.searchParams;
   const filterParam = params.get('filter') ?? 'pending';

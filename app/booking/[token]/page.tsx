@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { Mail, Phone } from "lucide-react";
 import { FACEBOOK_URL, GOOGLE_MAPS_DIRECTIONS_URL, buildMetadata } from "@/lib/seo";
 import { getContactLinks, getSiteSettings } from "@/lib/content";
+import { getFeatureState, ownerFlagOn } from "@/lib/features";
 import type { SiteSettings } from "@/lib/types";
 import { getBookingByManageToken } from "@/lib/bookings/repo";
 import { toManageView } from "@/lib/bookings/transitions";
@@ -83,13 +85,16 @@ function BookingFooter({ settings }: { settings: SiteSettings }) {
 
 export default async function ManageBookingPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const settings = await getSiteSettings();
+  const [settings, features] = await Promise.all([getSiteSettings(), getFeatureState()]);
+  // Online booking not enabled on this site (developer's switch): the page doesn't exist.
+  if (!features.platform.onlineBooking) notFound();
+  const cancelOff = !ownerFlagOn(features, "customerCancel");
 
   let view: ManageView | null = null;
   let loadFailed = false;
   try {
     const booking = await getBookingByManageToken(token);
-    view = booking ? toManageView(booking) : null;
+    view = booking ? toManageView(booking, { cancelOff }) : null;
   } catch (err) {
     console.error("Manage page: booking read failed", err);
     loadFailed = true;

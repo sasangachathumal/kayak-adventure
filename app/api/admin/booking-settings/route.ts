@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isAuthed } from '@/lib/auth';
+import { bookingNotEnabled } from '@/lib/features';
 import { getBookingSettings, saveBookingSettings } from '@/lib/content';
 import { parseBookingSettingsInput } from '@/lib/bookings/settings-input';
 
@@ -10,12 +11,14 @@ const unauthorized = () => NextResponse.json({ error: 'Unauthorized' }, { status
 
 export async function GET() {
   if (!(await isAuthed())) return unauthorized();
+  if (await bookingNotEnabled()) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   const bookingSettings = await getBookingSettings();
   return NextResponse.json({ ok: true, bookingSettings });
 }
 
 export async function PUT(req: NextRequest) {
   if (!(await isAuthed())) return unauthorized();
+  if (await bookingNotEnabled()) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   try {
     const body: unknown = await req.json().catch(() => null);
     const input = parseBookingSettingsInput(body);

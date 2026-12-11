@@ -46,3 +46,8 @@ export async function getFeatureState(): Promise<FeatureState> {
 export function ownerFlagOn(state: FeatureState, key: OwnerFlagKey): boolean {
   return isOwnerFlagOn(state.platform, state.owner, key);
 }
+
+/** True when online booking isn't enabled on the site: booking routes then answer 404. */
+export async function bookingNotEnabled(): Promise<boolean> {
+  return !(await getPlatformFeatures()).onlineBooking;
+}

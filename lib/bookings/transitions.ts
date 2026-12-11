@@ -73,7 +73,10 @@ export function canCustomerCancel(
 }
 
 /** The safe subset of a booking shown on the customer's manage page (no contact details). */
-export function toManageView(booking: Booking, now: number = Date.now()): ManageView {
+export function toManageView(
+  booking: Booking,
+  { cancelOff = false, now = Date.now() }: { cancelOff?: boolean; now?: number } = {},
+): ManageView {
   return {
     ref: booking.ref,
     status: booking.status,
@@ -87,6 +90,7 @@ export function toManageView(booking: Booking, now: number = Date.now()): Manage
     priceCurrency: booking.priceCurrency,
     ownerMessage: booking.ownerMessage,
     rescheduled: booking.rescheduled,
-    canCancel: canCustomerCancel(booking, now),
+    canCancel: !cancelOff && canCustomerCancel(booking, now),
+    cancelOff,
   };
 }

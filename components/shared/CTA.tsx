@@ -8,6 +8,7 @@ import Reveal from "./Reveal";
 import { WhatsAppIcon } from "./NavbarIcons";
 import type { SiteSettings } from "@/lib/types";
 import { getContactLinks } from "@/lib/content";
+import { useFeatures } from "./FeaturesProvider";
 
 interface CTAProps {
   settings?: SiteSettings;
@@ -15,6 +16,7 @@ interface CTAProps {
 
 export default function CTA({ settings }: CTAProps = {}) {
   const contact = getContactLinks(settings);
+  const features = useFeatures();
 
   return (
     <Section
@@ -76,14 +78,16 @@ export default function CTA({ settings }: CTAProps = {}) {
           </h2>
         </Reveal>
 
-        {/* CTAs: book online (primary) + WhatsApp (secondary) */}
+        {/* CTAs: book online (primary, only when online booking is enabled) + WhatsApp */}
         <Reveal variant="scale-up" delay={400} duration={700}>
           <div className="flex flex-wrap items-center justify-center gap-3 select-none">
-            <Link href="/book">
-              <Button variant="cta" size="cta">
-                Book Now
-              </Button>
-            </Link>
+            {features.onlineBooking && (
+              <Link href="/book">
+                <Button variant="cta" size="cta">
+                  Book Now
+                </Button>
+              </Link>
+            )}
             <Link
               href={contact.waUrl}
               target="_blank"

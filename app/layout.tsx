@@ -1,4 +1,6 @@
 import { getSiteSettings } from "@/lib/content";
+import { getPlatformFeatures } from "@/lib/features";
+import { FeaturesProvider } from "@/components/shared/FeaturesProvider";
 import { DEFAULT_SEO, buildLocalBusinessJsonLd } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 import type { Metadata } from "next";
@@ -41,8 +43,8 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  // Never throws: falls back to DEFAULT_SETTINGS if KV is unavailable
-  const settings = await getSiteSettings();
+  // Neither throws: settings fall back to DEFAULT_SETTINGS, features to off
+  const [settings, features] = await Promise.all([getSiteSettings(), getPlatformFeatures()]);
   // Escape "<" so admin-edited values can't close the <script> tag
   const jsonLd = JSON.stringify(buildLocalBusinessJsonLd(settings)).replace(/</g, "\\u003c");
 
@@ -68,7 +70,7 @@ export default async function RootLayout({
         />
       </head>
       <body className="min-h-full flex flex-col">
-        {children}
+        <FeaturesProvider value={features}>{children}</FeaturesProvider>
       </body>
     </html>
   );

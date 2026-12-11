@@ -23,7 +23,11 @@ interface TabsProps {
   onTabChange: (tab: AdminTab) => void;
   /** Small count shown on a tab, e.g. pending bookings. Hidden when 0. */
   badges?: Partial<Record<AdminTab, number>>;
+  /** Tabs to leave out, e.g. Bookings when online booking isn't enabled on the site. */
+  hiddenTabs?: AdminTab[];
 }
+
+const visibleTabs = (hidden?: AdminTab[]) => ADMIN_TABS.filter((t) => !hidden?.includes(t.key));
 
 const emptyRefs = (): Record<AdminTab, HTMLButtonElement | null> => ({
   bookings: null,
@@ -45,7 +49,8 @@ function TabBadge({ count, className = '' }: { count?: number; className?: strin
   );
 }
 
-export function AdminDesktopTabs({ activeTab, onTabChange, badges }: TabsProps) {
+export function AdminDesktopTabs({ activeTab, onTabChange, badges, hiddenTabs }: TabsProps) {
+  const tabs = visibleTabs(hiddenTabs);
   const tabRefs = React.useRef<Record<AdminTab, HTMLButtonElement | null>>(emptyRefs());
 
   const [indicator, setIndicator] = React.useState<{ left: number; width: number } | null>(null);
@@ -85,7 +90,7 @@ export function AdminDesktopTabs({ activeTab, onTabChange, badges }: TabsProps) 
         />
       )}
 
-      {ADMIN_TABS.map(({ key, label, icon: Icon }) => {
+      {tabs.map(({ key, label, icon: Icon }) => {
         const isActive = activeTab === key;
         return (
           <button
@@ -112,7 +117,8 @@ export function AdminDesktopTabs({ activeTab, onTabChange, badges }: TabsProps) 
   );
 }
 
-export function AdminMobileNav({ activeTab, onTabChange, badges }: TabsProps) {
+export function AdminMobileNav({ activeTab, onTabChange, badges, hiddenTabs }: TabsProps) {
+  const tabs = visibleTabs(hiddenTabs);
   const tabRefs = React.useRef<Record<AdminTab, HTMLButtonElement | null>>(emptyRefs());
 
   const [indicator, setIndicator] = React.useState<{ left: number; width: number } | null>(null);
@@ -139,7 +145,7 @@ export function AdminMobileNav({ activeTab, onTabChange, badges }: TabsProps) {
       className="md:hidden fixed bottom-0 left-0 right-0 z-50 w-full bg-white/95 backdrop-blur-2xl shadow-[0_-4px_24px_rgba(0,0,0,0.06)] select-none pointer-events-auto"
     >
       <div className="max-w-lg mx-auto px-3 sm:px-6 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] relative">
-        <div className="grid grid-cols-5 gap-1 relative">
+        <div className="grid gap-1 relative" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
           {indicator && (
             <div
               className="absolute top-0 bottom-0 rounded-full bg-brand shadow-xs transition-all duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] pointer-events-none"
@@ -150,7 +156,7 @@ export function AdminMobileNav({ activeTab, onTabChange, badges }: TabsProps) {
             />
           )}
 
-          {ADMIN_TABS.map(({ key, mobileLabel, icon: Icon }) => {
+          {tabs.map(({ key, mobileLabel, icon: Icon }) => {
             const isActive = activeTab === key;
             return (
               <button

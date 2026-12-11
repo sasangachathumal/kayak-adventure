@@ -4,6 +4,7 @@ import * as React from 'react';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
 import type { GalleryItem, Testimonial, FAQItem, SiteSettings } from '@/lib/types';
 import type { BookingSettings } from '@/lib/bookings/types';
+import type { OwnerFlags, PlatformFeatures } from '@/lib/flags';
 import AdminHeader from './_components/AdminHeader';
 import { AdminMobileNav, type AdminTab } from './_components/AdminTabs';
 import GalleryTab from './_components/GalleryTab';
@@ -26,6 +27,9 @@ interface AdminDashboardProps {
   settings: SiteSettings;
   /** Admin-only: suggested prices and message templates */
   bookingSettings: BookingSettings;
+  /** Feature switches: the developer's (platform) and the owner's */
+  platform: PlatformFeatures;
+  ownerFlags: OwnerFlags;
 }
 
 export default function AdminDashboard({
@@ -38,8 +42,14 @@ export default function AdminDashboard({
   bookingSettings: initialBookingSettings,
   pendingBookings: initialPendingBookings,
   openBookingId,
+  platform,
+  ownerFlags: initialOwnerFlags,
 }: AdminDashboardProps) {
-  const [tab, setTab] = React.useState<AdminTab>('bookings');
+  // No Bookings tab when online booking isn't enabled on the site (developer's switch)
+  const bookingEnabled = platform.onlineBooking;
+  const hiddenTabs: AdminTab[] = bookingEnabled ? [] : ['bookings'];
+  const [tab, setTab] = React.useState<AdminTab>(bookingEnabled ? 'bookings' : 'gallery');
+  const [ownerFlags, setOwnerFlags] = React.useState<OwnerFlags>(initialOwnerFlags);
   const [pendingBookings, setPendingBookings] = React.useState(initialPendingBookings);
   const badges = { bookings: pendingBookings };
 
@@ -88,6 +98,7 @@ export default function AdminDashboard({
         onTabChange={setTab}
         onLogout={handleLogout}
         badges={badges}
+        hiddenTabs={hiddenTabs}
       />
 
       <main className="max-w-[1440px] mx-auto px-4 sm:px-8 md:px-16 py-6 sm:py-8">
@@ -100,7 +111,7 @@ export default function AdminDashboard({
 
         {/* Animated Tab content */}
         <div key={tab} className="animate-in fade-in-50 slide-in-from-bottom-2 duration-300 ease-out">
-          {tab === 'bookings' && (
+          {tab === 'bookings' && bookingEnabled && (
             <BookingsTab
               showFeedback={showFeedback}
               onPendingCount={setPendingBookings}
@@ -142,6 +153,9 @@ export default function AdminDashboard({
               setSettings={setSettings}
               bookingSettings={bookingSettings}
               setBookingSettings={setBookingSettings}
+              platform={platform}
+              ownerFlags={ownerFlags}
+              setOwnerFlags={setOwnerFlags}
               showFeedback={showFeedback}
             />
           )}
@@ -149,7 +163,7 @@ export default function AdminDashboard({
       </main>
 
       {/* Mobile Bottom Navigation Bar */}
-      <AdminMobileNav activeTab={tab} onTabChange={setTab} badges={badges} />
+      <AdminMobileNav activeTab={tab} onTabChange={setTab} badges={badges} hiddenTabs={hiddenTabs} />
 
       {/* Feedback toast */}
       {feedback && (

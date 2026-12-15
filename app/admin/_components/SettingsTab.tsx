@@ -13,6 +13,7 @@ interface SettingsTabProps {
   setSettings: React.Dispatch<React.SetStateAction<SiteSettings>>;
   bookingSettings: BookingSettings;
   setBookingSettings: React.Dispatch<React.SetStateAction<BookingSettings>>;
+  bookingSettingsLoadFailed: boolean;
   /** Developer's platform switches (read-only here) and the owner's own switches */
   platform: PlatformFeatures;
   ownerFlags: OwnerFlags;
@@ -25,6 +26,7 @@ export default function SettingsTab({
   setSettings,
   bookingSettings,
   setBookingSettings,
+  bookingSettingsLoadFailed,
   platform,
   ownerFlags,
   setOwnerFlags,
@@ -317,6 +319,7 @@ export default function SettingsTab({
       <BookingSettingsCard
         bookingSettings={bookingSettings}
         setBookingSettings={setBookingSettings}
+        loadFailed={bookingSettingsLoadFailed}
         showFeedback={showFeedback}
       />
     )}

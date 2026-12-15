@@ -6,7 +6,7 @@ import {
   getTestimonialsForSite,
   getFAQs,
   getSiteSettings,
-  getBookingSettings,
+  getBookingSettingsForWrite,
 } from '@/lib/content';
 import { countPending } from '@/lib/bookings/repo';
 import { getFeatureState } from '@/lib/features';
@@ -39,7 +39,13 @@ export default async function AdminPage({ searchParams }: Props) {
     getTestimonialsForSite(), // null = never saved (or KV error): the site shows built-in reviews
     getFAQs(),
     getSiteSettings(),
-    bookingEnabled ? getBookingSettings() : Promise.resolve({}),
+    // Strict read: null = KV error, so the admin turns off saving instead of showing it empty
+    bookingEnabled
+      ? getBookingSettingsForWrite().catch((err: unknown) => {
+          console.error('Admin: could not load booking settings', err);
+          return null;
+        })
+      : Promise.resolve({}),
     // Only the badge count; the Bookings tab loads its own data.
     bookingEnabled
       ? countPending().catch((err: unknown) => {
@@ -57,7 +63,8 @@ export default async function AdminPage({ searchParams }: Props) {
       testimonialsSaved={testimonials !== null}
       faqs={faqs}
       settings={settings}
-      bookingSettings={bookingSettings}
+      bookingSettings={bookingSettings ?? {}}
+      bookingSettingsLoadFailed={bookingSettings === null}
       pendingBookings={pendingBookings}
       openBookingId={bookingEnabled ? bookingId : null}
       platform={features.platform}

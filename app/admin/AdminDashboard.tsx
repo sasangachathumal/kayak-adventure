@@ -27,6 +27,8 @@ interface AdminDashboardProps {
   settings: SiteSettings;
   /** Admin-only: suggested prices and message templates */
   bookingSettings: BookingSettings;
+  /** Booking settings couldn't be read (KV error): their card is read-only */
+  bookingSettingsLoadFailed: boolean;
   /** Feature switches: the developer's (platform) and the owner's */
   platform: PlatformFeatures;
   ownerFlags: OwnerFlags;
@@ -40,6 +42,7 @@ export default function AdminDashboard({
   faqs: initialFaqs,
   settings: initialSettings,
   bookingSettings: initialBookingSettings,
+  bookingSettingsLoadFailed,
   pendingBookings: initialPendingBookings,
   openBookingId,
   platform,
@@ -153,6 +156,7 @@ export default function AdminDashboard({
               setSettings={setSettings}
               bookingSettings={bookingSettings}
               setBookingSettings={setBookingSettings}
+              bookingSettingsLoadFailed={bookingSettingsLoadFailed}
               platform={platform}
               ownerFlags={ownerFlags}
               setOwnerFlags={setOwnerFlags}

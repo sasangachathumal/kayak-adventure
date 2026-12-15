@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isAuthed } from '@/lib/auth';
 import { bookingNotEnabled } from '@/lib/features';
-import { getBookingSettings, saveBookingSettings } from '@/lib/content';
+import { getBookingSettingsForWrite, saveBookingSettings } from '@/lib/content';
 import { parseBookingSettingsInput } from '@/lib/bookings/settings-input';
 import { crossSiteForbidden, isCrossSite } from '@/lib/same-origin';
 
@@ -13,8 +13,14 @@ const unauthorized = () => NextResponse.json({ error: 'Unauthorized' }, { status
 export async function GET() {
   if (!(await isAuthed())) return unauthorized();
   if (await bookingNotEnabled()) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  const bookingSettings = await getBookingSettings();
-  return NextResponse.json({ ok: true, bookingSettings });
+  try {
+    // Strict: a KV error is a 500, never an empty object that could be saved back
+    const bookingSettings = await getBookingSettingsForWrite();
+    return NextResponse.json({ ok: true, bookingSettings });
+  } catch (err: unknown) {
+    console.error('Booking settings: read failed', err);
+    return NextResponse.json({ error: 'Could not load the booking settings. Please try again.' }, { status: 500 });
+  }
 }
 
 export async function PUT(req: NextRequest) {

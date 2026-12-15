@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { ArrowDown, ArrowUp, CalendarCheck, Loader2, Plus, Save, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, CalendarCheck, Loader2, Plus, Save, Trash2 } from 'lucide-react';
 import {
   CURRENCIES,
   DEFAULT_CURRENCY,
@@ -55,10 +55,18 @@ const iconButton =
 interface BookingSettingsCardProps {
   bookingSettings: BookingSettings;
   setBookingSettings: React.Dispatch<React.SetStateAction<BookingSettings>>;
+  /** The stored settings couldn't be read: show a warning and turn off Save, because a save
+   *  replaces the whole object and would wipe the stored prices and templates. */
+  loadFailed?: boolean;
   showFeedback: ShowFeedback;
 }
 
-export default function BookingSettingsCard({ bookingSettings, setBookingSettings, showFeedback }: BookingSettingsCardProps) {
+export default function BookingSettingsCard({
+  bookingSettings,
+  setBookingSettings,
+  loadFailed = false,
+  showFeedback,
+}: BookingSettingsCardProps) {
   const [form, setForm] = React.useState<FormState>(() => toForm(bookingSettings));
   const [saving, setSaving] = React.useState(false);
 
@@ -71,7 +79,7 @@ export default function BookingSettingsCard({ bookingSettings, setBookingSetting
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    if (!hasChanges || saving) return;
+    if (!hasChanges || saving || loadFailed) return;
     setSaving(true);
     try {
       const res = await fetch('/api/admin/booking-settings', {
@@ -104,6 +112,16 @@ export default function BookingSettingsCard({ bookingSettings, setBookingSetting
           <p className="text-xs sm:text-sm text-zinc-500">Only used in the admin. Not shown on the website.</p>
         </div>
       </div>
+
+      {loadFailed && (
+        <div role="alert" className="flex items-start gap-2.5 mb-5 sm:mb-6 rounded-xl border border-amber-200 bg-amber-50 p-3 sm:p-4 text-xs sm:text-sm text-amber-800">
+          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+          <p>
+            Your booking settings couldn&apos;t be loaded, so saving is turned off to keep your stored prices and
+            templates safe. Reload the page to try again.
+          </p>
+        </div>
+      )}
 
       <div className="space-y-7 sm:space-y-8">
         {/* Suggested price */}
@@ -193,7 +211,7 @@ export default function BookingSettingsCard({ bookingSettings, setBookingSetting
       <div className="flex items-center justify-end pt-6">
         <button
           type="submit"
-          disabled={!hasChanges || saving}
+          disabled={!hasChanges || saving || loadFailed}
           className="w-full sm:w-auto flex items-center justify-center gap-2 bg-brand hover:bg-brand-hover text-white font-medium text-sm px-8 py-3 rounded-xl transition-all shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed min-h-11 whitespace-nowrap"
         >
           {saving ? (

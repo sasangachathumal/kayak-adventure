@@ -130,11 +130,6 @@ export async function getSiteSettings(): Promise<SiteSettings> {
   return settings ? { ...DEFAULT_SETTINGS, ...settings } : DEFAULT_SETTINGS;
 }
 
-/** Admin page only. Never saved or KV error → {} (no prices, no templates). */
-export async function getBookingSettings(): Promise<BookingSettings> {
-  return (await readOrNull<BookingSettings>(BOOKING_SETTINGS_KEY)) ?? {};
-}
-
 /** Owner's feature switches. Never saved or KV error → each switch's default (on). */
 export async function getOwnerFlags(): Promise<OwnerFlags> {
   return resolveOwnerFlags(await readOrNull<StoredOwnerFlags>(FEATURE_FLAGS_KEY));
@@ -159,6 +154,14 @@ export async function getTestimonialsForWrite(): Promise<Testimonial[]> {
 /** Never saved → DEFAULT_FAQS, so the owner's first edit starts from the defaults. */
 export async function getFAQsForWrite(): Promise<FAQItem[]> {
   return (await readStrict<FAQItem[]>(FAQS_KEY)) ?? DEFAULT_FAQS;
+}
+
+/**
+ * Admin-only booking settings. Never saved → {}. Throws on a KV error: the admin's Save
+ * replaces the whole object, so a failed read must never be shown (and saved) as empty.
+ */
+export async function getBookingSettingsForWrite(): Promise<BookingSettings> {
+  return (await readStrict<BookingSettings>(BOOKING_SETTINGS_KEY)) ?? {};
 }
 
 export async function getOwnerFlagsForWrite(): Promise<StoredOwnerFlags> {

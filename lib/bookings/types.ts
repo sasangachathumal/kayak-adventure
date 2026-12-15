@@ -44,6 +44,7 @@ export const BOOKING_EVENT_TYPES = [
   'no_show',
   'email_sent',
   'email_failed',
+  'link_reissued',
 ] as const;
 export type BookingEventType = (typeof BOOKING_EVENT_TYPES)[number];
 

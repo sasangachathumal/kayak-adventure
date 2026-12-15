@@ -218,9 +218,9 @@ All responses are `{ ok: true, ... }` or `{ error: string }` with a status code,
 **`POST /api/bookings/manage`** with `{ token, action: "cancel" }` returns `{ ok, booking }`, or:
 
 - `400` (body or action not valid);
-- `403` with the current `booking` when the owner has turned off online cancelling (`customerCancel` switch), or when the booking is confirmed and less than 24 h from the start;
+- `403` with the current `booking` when the booking is pending or confirmed but the owner has turned off online cancelling (`customerCancel` switch), or when it is confirmed and less than 24 h from the start;
 - `404` (malformed or unknown token: same answer for both);
-- `409` with the current `booking` when the status doesn't allow a cancel (already declined / cancelled / finished), or when the guarded update (status and `updated_at`) finds the booking changed meanwhile;
+- `409` with the current `booking` when the status doesn't allow a cancel (already declined / cancelled / finished; checked before the switch, so this wins over the `403`), or when the guarded update (status and `updated_at`) finds the booking changed meanwhile;
 - `500` (D1 error).
 
 The event is `cancelled` with actor `customer` (no reason). Both methods answer `404` while `FEATURE_ONLINE_BOOKING` is off, are rate limited on `BOOKING_RATE_LIMITER` under the key `manage:<ip>` (separate from `booking:<ip>`, same 3 per minute; `429` with `Retry-After: 60`; fails open) and answer with `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. Owner notification of a customer cancel: email in step 5, push in §16.
@@ -241,7 +241,7 @@ The event is `cancelled` with actor `customer` (no reason). Both methods answer 
 
   It returns `{ ok, booking }`, or `400` (validation, or action not available now), `404`, or `409` (stale status, from `expectedStatus` or the guarded update).
 - **`DELETE /api/admin/bookings/<id>`** returns `{ ok }`, or `404` if the booking doesn't exist.
-- **`GET /api/admin/booking-settings`** returns `{ ok, bookingSettings }` (E1); `{}` when never saved or KV can't be read.
+- **`GET /api/admin/booking-settings`** returns `{ ok, bookingSettings }` (E1); `{}` when never saved; `500` when KV can't be read (never an empty object that could be saved back).
 - **`PUT /api/admin/booking-settings`** replaces the whole object and returns `{ ok, bookingSettings }`, or `400` with a message. Body:
   ```json
   {
@@ -301,7 +301,7 @@ The event is `cancelled` with actor `customer` (no reason). Both methods answer 
 - Unlike the CMS tabs, the tab fetches its own data, because bookings are paged and queried rather than loaded as one list. `app/admin/page.tsx` only loads the pending count for the badge.
 
 ### Admin: **Settings → Booking settings** (E1)
-- A separate card below the site settings and the Website Features card, with its own Save button (`app/admin/_components/BookingSettingsCard.tsx`); shown only while `FEATURE_ONLINE_BOOKING` is on. Loaded by `app/admin/page.tsx` (`getBookingSettings()`), held in `AdminDashboard` state.
+- A separate card below the site settings and the Website Features card, with its own Save button (`app/admin/_components/BookingSettingsCard.tsx`); shown only while `FEATURE_ONLINE_BOOKING` is on. Loaded by `app/admin/page.tsx` with the strict `getBookingSettingsForWrite()`, held in `AdminDashboard` state. If the read fails, the card shows a warning and Save is turned off (a save replaces the whole object, so saving an empty form would wipe the stored settings); the action forms then get no suggestions.
 - **Suggested price:** price per adult, price per child, currency. Empty = no suggestion.
 - **Placeholder legend**, then two lists: **Message templates** (one can be ticked "Fill in by default when confirming") and **Reason templates**. Each template has a title and text; add, delete, move up/down; up to 10 per list.
 
@@ -368,7 +368,7 @@ Shared modules are **pure** and safe to use on the client; server modules carry 
 **Existing files with booking parts**
 - `wrangler.jsonc`: `keep_vars: true` (keeps the dashboard's `FEATURE_*` variables); `d1_databases` (`kayak_adventure_db`); a second `ratelimits` entry (`BOOKING_RATE_LIMITER`); `vars.TURNSTILE_SITE_KEY`; and the **`env.staging`** block that repeats all bindings with the staging resources. Run `npx wrangler types` after changing it.
 - `lib/types.ts`: `CloudflareEnv` has `kayak_adventure_db`, `BOOKING_RATE_LIMITER`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` and `FEATURE_ONLINE_BOOKING`.
-- `lib/content.ts`: the admin-only `booking_settings` KV key (`getBookingSettings()` / `saveBookingSettings()`, replacing the planned `SiteSettings.bookingDefaultMessage`), the owner's `feature_flags` key, and `waDigits` from `getContactLinks()`.
+- `lib/content.ts`: the admin-only `booking_settings` KV key (`getBookingSettingsForWrite()` / `saveBookingSettings()`, replacing the planned `SiteSettings.bookingDefaultMessage`), the owner's `feature_flags` key, and `waDigits` from `getContactLinks()`.
 - `app/layout.tsx` (wraps the site in `FeaturesProvider`), `app/admin/AdminDashboard.tsx`, `AdminTabs` (Bookings tab and badge), `app/admin/page.tsx` (pending count, deep link, feature state), `SettingsTab` (Website Features and Booking settings cards), `app/admin/login/page.tsx` (`?next=`).
 - `components/landing/Hero.tsx` and `components/shared/CTA.tsx`: **Book Now** goes to `/book` as the main button, with a secondary WhatsApp **Contact Us** button beside it. In the Hero, Contact Us is a solid dark button.
 - `components/shared/Navbar.tsx`: a **Book Now** pill in the header bar, styled as the main action (brand colour, white text, calendar icon from `md`); desktop and mobile, next to the menu button; shows "Book" below 400 px wide, hidden below 360 px and on `/book` itself; and **Book a Tour** in the full-screen menu. `/book` is a dark-hero page, so the logo starts white there.
@@ -480,6 +480,7 @@ Owner's decisions, 2026-12-08. A separate feature, built only after the booking 
 
 | Date | Change |
 |---|---|
+| 2026-12-15 | Booking settings are read strictly (`getBookingSettingsForWrite()`, replacing `getBookingSettings()`): a KV error makes `/admin` show a warning on the Booking settings card with Save off, and `GET /api/admin/booking-settings` returns `500`, so a failed read can't be saved back as empty. The customer cancel API checks the status before the `customerCancel` switch, so finished bookings get `409` instead of `403`. |
 | 2026-12-15 | **Step 7: final docs.** Audited this file against the code. Status line updated (booking merged to production but off until [booking-setup.md B5](booking-setup.md#b5-switch-online-booking-on-production); step 5 still pending). Corrected: §3 (emails, `BOOKING_NOTIFY_TO` and local email simulation marked step 5; guarded update uses `INSERT … SELECT … WHERE changes() = 1`; `BOOKING_RATE_LIMITER` and `FEATURE_ONLINE_BOOKING` rows in the environments table); §4 (reschedule requires length and price; complete / no_show only from the tour date; customer cancel needs the `customerCancel` switch; `resend_email` and the email column marked step 5); §5 event `data` examples; §6 (feature-switch `404`/`503` and the body check in the order of checks; the Turnstile field is `turnstileToken`; manage `403` when online cancelling is off, `429`/`500`; admin `404` while booking is off, unknown filter `400`, `DELETE` `404`); §7 (no Resend button or email events yet; `BookingPaused`; Booking settings card only while booking is on); §8 marked not built; §9 (rate-limit keys, cross-site check, `/book` in the sitemap only while booking is on); §10 renamed **Files** and listed as built, with the step 5 files and config under "Not built yet"; §11 step 7 built; §12 step 5 parts marked. |
 | 2026-12-11 | State-changing admin requests (including the booking `PATCH`/`DELETE` and booking settings `PUT`) are refused with `403` when `Origin` / `Sec-Fetch-Site` show another site (`lib/same-origin.ts`). |
 | 2026-12-11 | Turnstile hardening (§9): siteverify has a 10 s timeout; the token's `action` (`booking`) and `hostname` (the request's host) are checked, except on localhost; the form's script loader retries after a failed load instead of waiting forever. |

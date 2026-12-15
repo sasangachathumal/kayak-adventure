@@ -14,6 +14,23 @@ Adapted from `.agents/AGENTS.md` (the rules previously used with OpenAI Codex); 
 
 Type checking is allowed: run `npm run typecheck` after TypeScript changes. CI also runs lint, type check and build on every PR into `prod`.
 
+### Documentation rule (required)
+
+The docs must always describe the application as it is. Every change that alters behaviour, UI/UX, an API, data, setup or configuration updates the matching docs **in the same branch**, before the work is reported as done. Code without its doc update is unfinished.
+
+| Change | Update |
+|---|---|
+| Admin/CMS behaviour, admin API, public page behaviour, test checklist | [docs/admin-implementation.md](docs/admin-implementation.md) |
+| Anything booking-related | [docs/booking-feature.md](docs/booking-feature.md) (the section **and** its change log) |
+| Owner's Cloudflare/Meta steps | [docs/booking-setup.md](docs/booking-setup.md) |
+| Feature flags | [docs/feature-flags.md](docs/feature-flags.md) (and its change log) |
+| Bug or hardening item fixed or found | [docs/known-issues.md](docs/known-issues.md) |
+| Architecture, conventions, gotchas, commands | this file |
+
+- Write what the code does now, not a history; history goes in change logs. Use absolute dates.
+- Before reporting work done, check the branch's diff against `prod` for undocumented changes (read-only `git diff` / `git log` are allowed for this).
+- For changes touching several areas, or when unsure whether docs are complete, run the **`docs-keeper`** subagent ([.claude/agents/docs-keeper.md](.claude/agents/docs-keeper.md)) on the branch and review its edits.
+
 ## Commands
 
 ```bash

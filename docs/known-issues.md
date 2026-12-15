@@ -52,6 +52,8 @@ Read-only review: security, unused code, memory leaks and bugs, plus `npm audit`
 **Still open (bugs and performance)**
 - [ ] `/gallery` has no thumbnails or video posters, so the grid loads full images (at most 2560 px) and a video tile is blank until it starts.
 - [ ] Hydration: `new Date().getFullYear()` in the client `Footer`, and the calendar's "today" can differ between server (UTC) and Sri Lanka between 00:00 and 05:30.
+- [ ] Booking settings can be wiped (found 2026-12-15): `getBookingSettings()` (`lib/content.ts`) returns `{}` when the KV read fails, so `/admin` shows an empty Booking settings card, and saving it (`PUT` replaces the whole object) overwrites the stored prices and templates. Same class as the fixed "KV read errors could wipe data" item.
+- [ ] Minor (found 2026-12-15): with the owner's `customerCancel` switch off, `POST /api/bookings/manage` answers `403` "online cancelling is turned off" even for a booking that is already declined, cancelled or finished (should be `409`). The manage page hides Cancel in that case, so only direct API calls see it.
 - [ ] Minor: `BookingForm` "Copied" timer not cleared; `GalleryPreview` image swap keeps running offscreen; switching gallery section mid-upload unmounts the queue (uploads continue, no progress shown).
 
 **Cleanup backlog (no behaviour change)**

@@ -2,10 +2,10 @@
 
 Website and content admin for **Kayak Adventure**, guided kayak tours on Rathgama Lagoon, Sri Lanka.
 
-- **Public site:** home, about, gallery, contact.
-- **Admin (`/admin`):** password-protected CMS for the gallery, the home-page featured gallery, testimonials, FAQs, and site settings (announcement bar, contact details, pricing notice).
+- **Public site:** home, about, gallery, contact, and online booking requests (`/book`, with a customer manage link at `/booking/<token>`) when the booking feature is switched on.
+- **Admin (`/admin`):** password-protected CMS for the gallery, the home-page featured gallery, testimonials, FAQs, and site settings (announcement bar, contact details, pricing notice), plus the owner's Website Features switches and, when booking is on, a Bookings tab and Booking settings.
 
-Built with Next.js 16 (App Router), React 19, TypeScript, and Tailwind CSS v4. It runs on **Cloudflare Workers** via [OpenNext](https://opennext.js.org/cloudflare), uses **Workers KV** for content, and **R2** for images and videos.
+Built with Next.js 16 (App Router), React 19, TypeScript, and Tailwind CSS v4. It runs on **Cloudflare Workers** via [OpenNext](https://opennext.js.org/cloudflare), uses **Workers KV** for content, **R2** for images and videos, and **D1** for bookings.
 
 ## Getting started
 
@@ -16,6 +16,8 @@ npm install
 cp .dev.vars.example .dev.vars   # then set ADMIN_SECRET and AUTH_SECRET
 npm run dev
 ```
+
+`.dev.vars.example` also has the Turnstile test keys for the `/book` form and `FEATURE_ONLINE_BOOKING=on`. Apply the D1 migrations to the local database once before using bookings (see [D1 migrations](#d1-migrations)).
 
 Open <http://localhost:3000>. The admin panel is at <http://localhost:3000/admin>; log in with your local `ADMIN_SECRET`.
 
@@ -37,13 +39,16 @@ Generate an `AUTH_SECRET` with `openssl rand -base64 32`.
 
 ```text
 app/
-  (pages)            page.tsx, about/, gallery/, contact/
+  (pages)            page.tsx, about/, gallery/, contact/, book/, booking/[token]/
   admin/             CMS dashboard (client) + login
-  api/admin/*        protected CRUD routes (gallery, featured-gallery, testimonials, faqs, settings, login, logout)
+  api/admin/*        protected routes (gallery, featured-gallery, testimonials, faqs, settings, feature-flags,
+                     bookings, booking-settings, login, logout)
+  api/bookings/      public booking request + manage link (view / cancel)
   api/media/[...key] serves R2 files (supports range requests for video)
 components/
   landing/ about/ gallery/ contact/   page sections
-  shared/            Navbar, Footer, CTA, Section, Reveal, ...
+  book/ booking/     /book form and the customer manage page
+  shared/            Navbar, Footer, CTA, Section, Reveal, FeaturesProvider, ...
   ui/                shadcn components on Base UI
 lib/
   content.ts         KV reads/writes and default content
@@ -52,7 +57,9 @@ lib/
   seo.ts             metadata and JSON-LD helpers
   watermark.ts       client-side image watermarking
   types.ts           shared types
-  bookings/          booking types, status machine, D1 repo
+  flags.ts features.ts   feature switches (docs/feature-flags.md)
+  turnstile.ts rate-limit.ts same-origin.ts   form, rate-limit and cross-site checks
+  bookings/          booking types, validation, status machine, D1 repo, helpers
 migrations/          D1 schema migrations
 ```
 
@@ -70,6 +77,7 @@ Bindings are defined in [`wrangler.jsonc`](wrangler.jsonc), for two environments
 | `LOGIN_RATE_LIMITER` | Rate limiter | Admin login: 5 attempts per IP per minute |
 | `BOOKING_RATE_LIMITER` | Rate limiter | Booking requests: 3 per IP per minute |
 | `TURNSTILE_SITE_KEY` | Var | Public Turnstile key for the `/book` form (different per environment) |
+| `FEATURE_ONLINE_BOOKING` | Var (Cloudflare dashboard only) | Turns the booking feature on (`on`) or off; missing = off. Set per Worker in the dashboard, **never** in `wrangler.jsonc` (`keep_vars` keeps it across deploys). See [docs/feature-flags.md](docs/feature-flags.md) |
 
 Secrets are set per Worker. For **staging**, use `npx wrangler versions secret put <NAME> --env staging` (previews leave the latest staging version undeployed, so plain `secret put` fails), then re-run the PR preview so it picks up the change. Production:
 
@@ -105,3 +113,5 @@ CI needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secre
 - [`CLAUDE.md`](CLAUDE.md): architecture, conventions, and gotchas (written for AI coding assistants, but useful for anyone)
 - [`docs/known-issues.md`](docs/known-issues.md): open bugs and improvement backlog
 - [`docs/admin-implementation.md`](docs/admin-implementation.md): admin panel guide (Cloudflare setup, data model, API routes, test checklist)
+- [`docs/booking-feature.md`](docs/booking-feature.md): booking feature design and status; [`docs/booking-setup.md`](docs/booking-setup.md): owner's Cloudflare setup for bookings
+- [`docs/feature-flags.md`](docs/feature-flags.md): feature switches (developer's `FEATURE_*` variables and the owner's admin switches)

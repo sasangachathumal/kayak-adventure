@@ -167,7 +167,7 @@ Every response has `X-Content-Type-Options: nosniff`. A stored type outside the 
 - [app/admin/AdminDashboard.tsx](../app/admin/AdminDashboard.tsx): client component that holds all list state and the success/error toast. Changes appear immediately and are saved in the background.
 - Tabs in [app/admin/_components/](../app/admin/_components/):
   - **Bookings** (`BookingsTab`, `BookingCard`, `BookingDetailModal`): the first tab and the one `/admin` opens on, with a pending-count badge. Filters Pending / Upcoming / Past / All, search, load more; the detail modal has contact buttons, the actions allowed now (confirm, decline, reschedule, cancel, completed, no-show), history and delete. Unlike the CMS tabs it loads its own data from D1 and isn't optimistic: it reloads after each action. See [booking-feature.md §7](booking-feature.md#7-ui-flows).
-  - **Gallery** (`GalleryTab`): switch between main and featured galleries, search and filter, edit alt/span/hidden, delete, reorder. Uploads go through `GalleryUploadCard`, which queues several files and uploads them **one at a time**, watermarking images first.
+  - **Gallery** (`GalleryTab`): switch between main and featured galleries, search and filter, edit alt/span/hidden, delete, reorder (each move saves right away; saves run one at a time in click order and send the current list, and a failed save undoes only that move). Uploads go through `GalleryUploadCard`, which queues several files and uploads them **one at a time**, watermarking images first.
   - **Testimonials** (`TestimonialsTab`, `TestimonialForm`, `EditTestimonialModal`): add or edit with rating, platform and avatar; hide; reorder; delete. Shows an amber "hidden on the website" notice (`SiteHiddenNotice`) when a saved list has no visible reviews.
   - **FAQs** (`FAQsTab`, `EditFAQModal`): add, edit, hide, reorder, delete. Shows the same notice when no FAQ is visible.
   - **Settings** (`SettingsTab`): announcement bar, WhatsApp/phone/email, opening hours, pricing notice. Below it, a **Website Features** card (`FeatureFlagsCard`): the owner's switches (accept online booking requests; customers can cancel online), each saved on its own through `PUT /api/admin/feature-flags`. A switch is locked, with "contact your developer", while its feature isn't enabled on the site. Then a separate **Booking settings** card (`BookingSettingsCard`, own Save button, only when booking is enabled): suggested price per adult/child and message/reason templates for the booking action forms.
@@ -183,7 +183,7 @@ Every response has `X-Content-Type-Options: nosniff`. A stored type outside the 
 | Page | Reads | Notes |
 |---|---|---|
 | `/` ([app/page.tsx](../app/page.tsx)) | featured gallery, testimonials, FAQs, settings | See "Home-page section rules" below. |
-| `/gallery` ([app/gallery/page.tsx](../app/gallery/page.tsx)) | gallery, settings | Visible items, images and videos. |
+| `/gallery` ([app/gallery/page.tsx](../app/gallery/page.tsx)) | gallery, settings | Visible items, images and videos, in the admin's order. [GalleryGrid](../components/gallery/GalleryGrid.tsx) is a masonry of 2 / 3 / 4 columns (phone / `md` / `lg`): each item goes, in order, into the currently shortest column (heights from its width/height), so the order reads roughly row by row and **Load More** (10 on phones, 15 otherwise) only adds below; photos already shown never move. Videos are muted loops with `preload="metadata"` that play only while on screen and pause behind the lightbox. |
 | `/about`, `/contact` | settings | Contact details from settings. |
 
 All of these use `export const dynamic = 'force-dynamic'`, because they read KV at request time and can't be prerendered at build time.
@@ -213,7 +213,7 @@ Manual test checklist:
 2. Log in → the dashboard loads.
 3. Gallery: upload several images → each is watermarked → they appear on `/gallery`. Upload a small MP4 → it plays and seeks.
 4. Featured gallery: upload an image → it appears in the home page preview.
-5. Edit alt text, toggle tall/normal, hide an item → `/gallery` updates. Reorder → the order changes. Delete → it's gone.
+5. Edit alt text, toggle tall/normal, hide an item → `/gallery` updates. Reorder → the order changes (row by row on `/gallery`). Delete → it's gone. With more than 15 items, **Load More** on `/gallery` adds items below without moving the ones already shown (check phone, tablet and desktop widths); videos play only while on screen.
 6. Testimonials: add one with an avatar, rating and platform → it shows on `/`. Edit, hide, reorder, delete. Hide or delete all → the admin shows the "hidden on the website" notice and the section is gone from `/`.
 7. FAQs: add, edit, hide, reorder, delete → `/` updates. Delete all → the defaults do **not** come back; the notice shows and the FAQ section is gone from `/`.
 8. Settings: turn on the announcement bar and change the contact details → every public page reflects them.

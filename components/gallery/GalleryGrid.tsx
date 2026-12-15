@@ -24,6 +24,26 @@ interface GalleryGridProps {
   images: GalleryImage[];
 }
 
+// Column count by breakpoint: 2, md (768px) 3, lg (1024px) 4. Server render uses 2.
+const COLUMN_QUERIES: [string, number][] = [
+  ["(min-width: 1024px)", 4],
+  ["(min-width: 768px)", 3],
+];
+
+function subscribeColumns(onChange: () => void) {
+  const lists = COLUMN_QUERIES.map(([q]) => window.matchMedia(q));
+  lists.forEach((l) => l.addEventListener("change", onChange));
+  return () => lists.forEach((l) => l.removeEventListener("change", onChange));
+}
+
+function readColumns() {
+  return COLUMN_QUERIES.find(([q]) => window.matchMedia(q).matches)?.[1] ?? 2;
+}
+
+function useColumnCount() {
+  return React.useSyncExternalStore(subscribeColumns, readColumns, () => 2);
+}
+
 /**
  * Muted looping grid video that only plays while on screen (and not behind the lightbox).
  * preload="metadata" so offscreen videos don't download until they first come into view.
@@ -121,7 +141,21 @@ export default function GalleryGrid({ images }: GalleryGridProps) {
     };
   }, []);
 
-  const visibleImages = images.slice(0, visibleCount);
+  const visibleImages = React.useMemo(() => images.slice(0, visibleCount), [images, visibleCount]);
+
+  // Place each item in the currently shortest column, in order. Earlier items never move
+  // when more are appended (Load More), unlike CSS columns, which rebalance everything.
+  const columnCount = useColumnCount();
+  const columns = React.useMemo(() => {
+    const cols: { img: GalleryImage; idx: number }[][] = Array.from({ length: columnCount }, () => []);
+    const heights = new Array<number>(columnCount).fill(0);
+    visibleImages.forEach((img, idx) => {
+      const shortest = heights.indexOf(Math.min(...heights));
+      cols[shortest].push({ img, idx });
+      heights[shortest] += img.width > 0 && img.height > 0 ? img.height / img.width : 1;
+    });
+    return cols;
+  }, [visibleImages, columnCount]);
 
   const handleLoadMore = () => {
     const step = isMobile ? 10 : 15;
@@ -171,66 +205,67 @@ export default function GalleryGrid({ images }: GalleryGridProps) {
           </div>
         </Reveal>
 
-        {/* ── Pinterest Columns Layout ─────────────────────── */}
-        <div className="columns-2 md:columns-3 lg:columns-4 gap-4 sm:gap-5 md:gap-6">
-          {visibleImages.map((img, idx) => (
-            <div
-              key={img.src}
-              className="break-inside-avoid inline-block w-full align-top mb-4 sm:mb-5 md:mb-6"
-            >
-              <Reveal
-                variant="fade-up"
-                delay={(idx % 6) * 60}
-                duration={700}
-              >
-                <Button
-                  type="button"
-                  onClick={() => setLightboxIndex(idx)}
-                  className="relative w-full group cursor-pointer focus:outline-none block p-0 h-auto bg-transparent hover:bg-transparent border-none shadow-none text-zinc-950 font-normal leading-none rounded-none"
-                  aria-label={`View ${img.alt}`}
-                >
-                  <AspectRatio 
-                    ratio={img.width / img.height}
-                    className="overflow-hidden rounded-[16px] sm:rounded-[24px] shadow-md border border-transparent hover:border-brand/30 transition-all duration-500 bg-zinc-100"
+        {/* ── Masonry columns (items placed in order; Load More only adds below) ── */}
+        <div className="flex items-start gap-4 sm:gap-5 md:gap-6">
+          {columns.map((column, col) => (
+            <div key={col} className="flex-1 min-w-0 flex flex-col gap-4 sm:gap-5 md:gap-6">
+              {column.map(({ img, idx }) => (
+                <div key={img.src}>
+                  <Reveal
+                    variant="fade-up"
+                    delay={(idx % 6) * 60}
+                    duration={700}
                   >
-                    {!preloaderDone ? (
-                      <Skeleton className="absolute inset-0 w-full h-full bg-zinc-200/50 rounded-[16px] sm:rounded-[24px]" />
-                    ) : img.type === "video" ? (
-                      <GridVideo src={img.src} paused={lightboxOpen} />
-                    ) : (
-                      <>
-                        <Skeleton 
-                          className={cn(
-                            "absolute inset-0 w-full h-full bg-zinc-200 rounded-[16px] sm:rounded-[24px] transition-opacity duration-500",
-                            loadedImages[img.src] ? "opacity-0 pointer-events-none" : "opacity-100 animate-pulse"
-                          )} 
-                        />
-                        <Image
-                          src={img.src}
-                          alt={img.alt}
-                          fill
-                          loading="lazy"
-                          unoptimized
-                          onLoad={() => {
-                            setLoadedImages((prev) => ({ ...prev, [img.src]: true }));
-                          }}
-                          sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, 25vw"
-                          className={cn(
-                            "w-full h-full object-cover pointer-events-none select-none transition-all duration-700 ease-out group-hover:scale-[1.04]",
-                            loadedImages[img.src] ? "opacity-100 blur-0 scale-100" : "opacity-0 blur-sm scale-95"
-                          )}
-                        />
-                      </>
-                    )}
-                    {/* Hover overlay with caption */}
-                    <div className="absolute inset-0 bg-linear-to-t from-black/50 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 flex items-end p-4 sm:p-6">
-                      <span className="font-sans text-[11px] sm:text-[14px] font-semibold text-white tracking-wide">
-                        {img.alt}
-                      </span>
-                    </div>
-                  </AspectRatio>
-                </Button>
-              </Reveal>
+                    <Button
+                      type="button"
+                      onClick={() => setLightboxIndex(idx)}
+                      className="relative w-full group cursor-pointer focus:outline-none block p-0 h-auto bg-transparent hover:bg-transparent border-none shadow-none text-zinc-950 font-normal leading-none rounded-none"
+                      aria-label={`View ${img.alt}`}
+                    >
+                      <AspectRatio 
+                        ratio={img.width / img.height}
+                        className="overflow-hidden rounded-[16px] sm:rounded-[24px] shadow-md border border-transparent hover:border-brand/30 transition-all duration-500 bg-zinc-100"
+                      >
+                        {!preloaderDone ? (
+                          <Skeleton className="absolute inset-0 w-full h-full bg-zinc-200/50 rounded-[16px] sm:rounded-[24px]" />
+                        ) : img.type === "video" ? (
+                          <GridVideo src={img.src} paused={lightboxOpen} />
+                        ) : (
+                          <>
+                            <Skeleton 
+                              className={cn(
+                                "absolute inset-0 w-full h-full bg-zinc-200 rounded-[16px] sm:rounded-[24px] transition-opacity duration-500",
+                                loadedImages[img.src] ? "opacity-0 pointer-events-none" : "opacity-100 animate-pulse"
+                              )} 
+                            />
+                            <Image
+                              src={img.src}
+                              alt={img.alt}
+                              fill
+                              loading="lazy"
+                              unoptimized
+                              onLoad={() => {
+                                setLoadedImages((prev) => ({ ...prev, [img.src]: true }));
+                              }}
+                              sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, 25vw"
+                              className={cn(
+                                "w-full h-full object-cover pointer-events-none select-none transition-all duration-700 ease-out group-hover:scale-[1.04]",
+                                loadedImages[img.src] ? "opacity-100 blur-0 scale-100" : "opacity-0 blur-sm scale-95"
+                              )}
+                            />
+                          </>
+                        )}
+                        {/* Hover overlay with caption */}
+                        <div className="absolute inset-0 bg-linear-to-t from-black/50 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 flex items-end p-4 sm:p-6">
+                          <span className="font-sans text-[11px] sm:text-[14px] font-semibold text-white tracking-wide">
+                            {img.alt}
+                          </span>
+                        </div>
+                      </AspectRatio>
+                    </Button>
+                  </Reveal>
+                </div>
+              ))}
             </div>
           ))}
         </div>

@@ -93,16 +93,6 @@ If it fails with *"the latest version of your Worker isn't currently deployed"*:
 
 **Update 2026-12-11:** online booking now ships **switched off** in production ([feature-flags.md](feature-flags.md)), so there is no gap: visitors see no Book Now buttons until B5.
 
-### B5. Switch online booking on (production)
-After B3, and after a quick check that the site deployed:
-1. Cloudflare dashboard → **Workers & Pages** → **`kayak-adventure`** → **Settings** → **Variables and Secrets** → **Add**: type **Text**, name `FEATURE_ONLINE_BOOKING`, value `on` → **Deploy**.
-2. Make one real test booking, check it in the admin Bookings tab, then cancel it with its manage link.
-3. Fill in Admin → Settings → **Booking settings** (prices and templates).
-
-To take the whole feature off again, set the value to `off` and deploy. Nothing is deleted. To only *pause* new requests, use the owner's switch in Admin → Settings → **Website Features** instead.
-
-Staging works the same way on **`kayak-adventure-staging`** (done 2026-12-11; PR previews keep the variable). After changing a staging variable, re-run the PR preview workflow. Don't copy `FEATURE_*` into `wrangler.jsonc`, even though the dashboard suggests it; `keep_vars` keeps it.
-
 ### B4. Local development (`.dev.vars`)
 Add the Turnstile **test** keys to your local `.dev.vars` (see `.dev.vars.example`). They always pass and work on `localhost`; the real site keys don't:
 ```
@@ -110,6 +100,16 @@ TURNSTILE_SITE_KEY=1x00000000000000000000AA
 TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
 ```
 Then apply the migrations to your local database once: `npx wrangler d1 migrations apply kayak_adventure_db --local`.
+
+### B5. Switch online booking on (production)
+**Done by the developer**, not the owner: `FEATURE_ONLINE_BOOKING` is the developer's platform switch ([feature-flags.md](feature-flags.md)). The owner's own on/off switches are in Admin → Settings → **Website Features**. After B3, after the pre-launch items, and after a quick check that the site deployed:
+1. Cloudflare dashboard → **Workers & Pages** → **`kayak-adventure`** → **Settings** → **Variables and Secrets** → **Add**: type **Text**, name `FEATURE_ONLINE_BOOKING`, value `on` → **Deploy**.
+2. Make one real test booking, check it in the admin Bookings tab, then cancel it with its manage link.
+3. Fill in Admin → Settings → **Booking settings** (prices and templates).
+
+To take the whole feature off again, set the value to `off` and deploy. Nothing is deleted. To only *pause* new requests, use the owner's switch in Admin → Settings → **Website Features** instead.
+
+Staging works the same way on **`kayak-adventure-staging`** (done 2026-12-11; PR previews keep the variable). After changing a staging variable, re-run the PR preview workflow. Don't copy `FEATURE_*` into `wrangler.jsonc`, even though the dashboard suggests it; `keep_vars` keeps it.
 
 ---
 
@@ -152,7 +152,8 @@ Not needed for Phase 1. Start early, because Meta reviews take time.
 | Staging test email (`BOOKING_NOTIFY_TO`, staging) | provided 2026-12-06 (owner's personal address, kept out of this file) |
 | `hello@` forwarding set up (A7) | done, tested (2026-12-06) |
 | Staging Worker + secrets (B1, B2) | done (2026-12-05) |
-| Production `TURNSTILE_SECRET_KEY` (B3) | *later, after the next production deploy* |
+| Production `TURNSTILE_SECRET_KEY` (B3) | done (2026-12-11) |
+| `FEATURE_ONLINE_BOOKING` on in production (B5) | *pending, after the pre-launch items* |
 | D1 `kayak-adventure-db` database_id | `dfb890c4-8d91-49ea-a2af-ef2152b63bff` |
 | D1 `kayak-adventure-db-staging` database_id | `7f8f94c6-4ca9-42ce-beda-1dacc39635a2` |
 | KV staging id | `d99f6cfd3c564e4cb336f6327cebccc1` |
@@ -163,4 +164,4 @@ Not needed for Phase 1. Start early, because Meta reviews take time.
 
 These IDs and site keys aren't secrets; they're in `wrangler.jsonc` anyway. Never put **secret** keys or passwords here.
 
-**Local development** needs no Cloudflare setup. It uses Cloudflare's Turnstile **test keys** in `.dev.vars` (site `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA`, which always pass), a local D1 and local email simulation.
+**Local development** needs no Cloudflare setup. It uses Cloudflare's Turnstile **test keys** in `.dev.vars` (site `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA`, which always pass), `FEATURE_ONLINE_BOOKING=on` in `.dev.vars` (see `.dev.vars.example`) and a local D1; local email simulation comes with the emails (delivery step 5).

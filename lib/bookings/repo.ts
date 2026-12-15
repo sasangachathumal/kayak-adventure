@@ -395,6 +395,37 @@ export async function transition(
   return { ok: false, reason: exists ? 'stale' : 'not_found' };
 }
 
+export type ReissueResult = { ok: true; booking: Booking } | { ok: false; reason: 'not_found' | 'inactive' };
+
+/**
+ * Gives a pending or confirmed booking a new manage token (the admin's "new customer link").
+ * The old link stops working at once, since only the new hash is stored. Records a
+ * `link_reissued` event in the same batch. Other statuses are `inactive`.
+ */
+export async function replaceManageToken(id: string, manageTokenHash: string): Promise<ReissueResult> {
+  const d1 = await db();
+  const now = Date.now();
+  const [update] = await d1.batch<BookingRow>([
+    d1
+      .prepare(
+        `UPDATE bookings SET manage_token_hash = ?, updated_at = ?
+         WHERE id = ? AND status IN ('pending', 'confirmed') RETURNING *`,
+      )
+      .bind(manageTokenHash, now, id),
+    d1
+      .prepare(
+        `INSERT INTO booking_events (booking_id, type, actor, data, created_at)
+         SELECT ?, 'link_reissued', 'owner', NULL, ? WHERE changes() = 1`,
+      )
+      .bind(id, now),
+  ]);
+
+  const row = update.results[0];
+  if (row) return { ok: true, booking: toBooking(row) };
+  const exists = await d1.prepare('SELECT 1 AS found FROM bookings WHERE id = ?').bind(id).first();
+  return { ok: false, reason: exists ? 'inactive' : 'not_found' };
+}
+
 /** Records a history event that doesn't change the status (e.g. `email_sent`, `email_failed`). */
 export async function addEvent(
   bookingId: string,

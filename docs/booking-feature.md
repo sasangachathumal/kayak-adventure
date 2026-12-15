@@ -169,7 +169,7 @@ Indexes: `(status, tour_date)` and `(tour_date)`.
 |---|---|---|
 | `id` | INTEGER PK AUTOINCREMENT | |
 | `booking_id` | TEXT NOT NULL | FK → `bookings(id)` ON DELETE CASCADE |
-| `type` | TEXT NOT NULL | `created`, `confirmed`, `declined`, `cancelled`, `rescheduled`, `completed`, `no_show`, `email_sent`, `email_failed`. Checked in code (`lib/bookings/types.ts`), not with a `CHECK`, so new types (e.g. Phase 2 WhatsApp) need no table rebuild. |
+| `type` | TEXT NOT NULL | `created`, `confirmed`, `declined`, `cancelled`, `rescheduled`, `completed`, `no_show`, `email_sent`, `email_failed`, `link_reissued` (the owner created a new customer link). Checked in code (`lib/bookings/types.ts`), not with a `CHECK`, so new types (e.g. Phase 2 WhatsApp) need no table rebuild. |
 | `actor` | TEXT NOT NULL | `customer`, `owner` or `system` (checked in code, like `type`) |
 | `data` | TEXT | JSON, e.g. `{ "reason": "…" }` (decline / owner cancel), `{ time, durationMinutes, priceAmountCents, priceCurrency }` (confirm), `{ "from": {date,time}, "to": {date,time} }` (reschedule); planned for email events (step 5): `{ "template": "confirmed", "to": "…" }` |
 | `created_at` | INTEGER NOT NULL | |
@@ -241,6 +241,7 @@ The event is `cancelled` with actor `customer` (no reason). Both methods answer 
 
   It returns `{ ok, booking }`, or `400` (validation, or action not available now), `404`, or `409` (stale status, from `expectedStatus` or the guarded update).
 - **`DELETE /api/admin/bookings/<id>`** returns `{ ok }`, or `404` if the booking doesn't exist.
+- **`POST /api/admin/bookings/<id>/manage-link`** (no body) returns `{ ok, manageUrl }` (`Cache-Control: no-store`): a **new** customer link for a pending or confirmed booking, for the owner to send when the customer has lost theirs. Only the token's hash is stored, so the old link can't be shown again: this replaces the hash, the old link stops working at once, and a `link_reissued` event (actor `owner`) is recorded in the same batch. `manageUrl` uses the request's origin, like `POST /api/bookings`. `404` if the booking doesn't exist; `409` for any other status.
 - **`GET /api/admin/booking-settings`** returns `{ ok, bookingSettings }` (E1); `{}` when never saved; `500` when KV can't be read (never an empty object that could be saved back).
 - **`PUT /api/admin/booking-settings`** replaces the whole object and returns `{ ok, bookingSettings }`, or `400` with a message. Body:
   ```json
@@ -293,6 +294,7 @@ The event is `cancelled` with actor `customer` (no reason). Both methods answer 
 - **Detail modal:**
   - all fields;
   - contact buttons: WhatsApp (`wa.me`), call (`tel:`), email (`mailto:`);
+  - **Customer link** (pending and confirmed only, added 2026-12-15): **Get a link for the customer** first shows a warning that the customer's current link will stop working (**Create new link** / **Keep current link**); after confirming, the new link is shown once in a read-only field with a **Copy** button (selects the text if the clipboard isn't available), and the history shows *New customer link created*;
   - **action forms** for the actions allowed in the current status; from E2 the confirm form pre-fills the suggested price and the default message template, and the message/reason fields offer the templates (Settings → Booking settings);
   - a **history timeline** from `booking_events` (event, actor, time and details such as the reason or the reschedule); email sent/failed events and a **Resend** button come with step 5;
   - **Delete**, with confirmation.
@@ -331,7 +333,7 @@ Templates live in `lib/bookings/emails.ts` (pure functions returning `{ subject,
 
 - **Turnstile** is verified **server-side** (`lib/turnstile.ts`, using `TURNSTILE_SECRET_KEY`, 10 s timeout, fails closed). The client token alone is never trusted. The token must carry the widget's action `booking` (`TURNSTILE_BOOKING_ACTION`) and the request's own hostname, so a token solved on another site or widget is refused; both checks are skipped on localhost (the test keys report `example.com`). If the widget script fails to load, the next visit to `/book` downloads it again.
 - **Rate limits:** a `BOOKING_RATE_LIMITER` binding for create (`booking:<ip>`) and the manage API (`manage:<ip>`), per IP (`cf-connecting-ip`). `isRateLimited()` in `lib/rate-limit.ts` is shared with the login route and fails open.
-- **Manage token:** 32 random bytes, base64url, in the link only. D1 stores its SHA-256 hash. Lookup is by hash (`getBookingByManageToken()`); anything that isn't 43 base64url characters is rejected before the query. The page and API never send a referrer and are never cached or indexed (§7).
+- **Manage token:** 32 random bytes, base64url, in the link only. D1 stores its SHA-256 hash. Lookup is by hash (`getBookingByManageToken()`); anything that isn't 43 base64url characters is rejected before the query. The owner can replace a booking's token from the admin (`POST /api/admin/bookings/<id>/manage-link`); the old link then stops working, since only one hash is stored. The page and API never send a referrer and are never cached or indexed (§7).
 - **Admin:** `isAuthed()` first in every `/api/admin/bookings` and `/api/admin/booking-settings` handler; state-changing ones also refuse cross-site requests (`isCrossSite()`, `lib/same-origin.ts` → `403`). There are no action links that work without login.
 - **Input:** shared validation with length limits. Emails may not contain `?`, `&` or `%` before the `@`, and the domain is letters, digits and hyphens only, so an address can't add `mailto:` parameters (e.g. `?bcc=`) in the admin. Countries come from a fixed list. Notes are stored as plain text and escaped wherever they're shown or emailed.
 - **Indexing:** `/booking/` is disallowed in `robots.ts` and has `noindex`. `/book` is in the sitemap while `FEATURE_ONLINE_BOOKING` is on.
@@ -362,7 +364,7 @@ Shared modules are **pure** and safe to use on the client; server modules carry 
 - `app/book/page.tsx`, `components/book/{BookPageHero,BookingForm,BookingPaused}.tsx`, `components/shared/DateCalendar.tsx`, `components/ui/calendar.tsx` (shadcn).
 - `app/booking/[token]/page.tsx`, `components/booking/ManageBooking.tsx`.
 - `app/api/bookings/route.ts`, `app/api/bookings/manage/route.ts`.
-- `app/api/admin/bookings/route.ts`, `app/api/admin/bookings/[id]/route.ts`, `app/api/admin/booking-settings/route.ts`.
+- `app/api/admin/bookings/route.ts`, `app/api/admin/bookings/[id]/route.ts`, `app/api/admin/bookings/[id]/manage-link/route.ts`, `app/api/admin/booking-settings/route.ts`.
 - `app/admin/_components/{BookingsTab,BookingCard,BookingDetailModal,BookingSettingsCard}.tsx`.
 
 **Existing files with booking parts**
@@ -421,6 +423,7 @@ One commit per step. Each step runs typecheck and lint, plus `npx -y npm@10 ci -
   - D1 rows and events;
   - all admin actions, including stale-status `409`;
   - manage-link cancel before and after the cutoff;
+  - admin **Customer link**: the warning shows first; the new link opens the booking; the old link now gives "not found"; the history shows *New customer link created*;
   - feature switches: platform off (404s, no entry points, no admin tab) and each owner switch off;
   - XSS check: HTML in notes or name shows up escaped in the admin (and in emails, from step 5).
 - **Staging preview:** real Turnstile, the full flow end to end, and production KV/R2/D1 left untouched; real emails to the owner's test address from step 5.
@@ -480,6 +483,7 @@ Owner's decisions, 2026-12-08. A separate feature, built only after the booking 
 
 | Date | Change |
 |---|---|
+| 2026-12-15 | Admin **Customer link** (owner's request: send the link to a customer who asks for it): `POST /api/admin/bookings/<id>/manage-link` and `replaceManageToken()` in the repo give a pending or confirmed booking a new token and record a `link_reissued` event; the detail modal warns that the current link stops working before creating it, then shows the new link with a Copy button. Owner's choices: a new link rather than storing links encrypted (nothing secret is stored); Copy only (no WhatsApp share button); a warning before replacing. |
 | 2026-12-15 | Booking settings are read strictly (`getBookingSettingsForWrite()`, replacing `getBookingSettings()`): a KV error makes `/admin` show a warning on the Booking settings card with Save off, and `GET /api/admin/booking-settings` returns `500`, so a failed read can't be saved back as empty. The customer cancel API checks the status before the `customerCancel` switch, so finished bookings get `409` instead of `403`. |
 | 2026-12-15 | **Step 7: final docs.** Audited this file against the code. Status line updated (booking merged to production but off until [booking-setup.md B5](booking-setup.md#b5-switch-online-booking-on-production); step 5 still pending). Corrected: §3 (emails, `BOOKING_NOTIFY_TO` and local email simulation marked step 5; guarded update uses `INSERT … SELECT … WHERE changes() = 1`; `BOOKING_RATE_LIMITER` and `FEATURE_ONLINE_BOOKING` rows in the environments table); §4 (reschedule requires length and price; complete / no_show only from the tour date; customer cancel needs the `customerCancel` switch; `resend_email` and the email column marked step 5); §5 event `data` examples; §6 (feature-switch `404`/`503` and the body check in the order of checks; the Turnstile field is `turnstileToken`; manage `403` when online cancelling is off, `429`/`500`; admin `404` while booking is off, unknown filter `400`, `DELETE` `404`); §7 (no Resend button or email events yet; `BookingPaused`; Booking settings card only while booking is on); §8 marked not built; §9 (rate-limit keys, cross-site check, `/book` in the sitemap only while booking is on); §10 renamed **Files** and listed as built, with the step 5 files and config under "Not built yet"; §11 step 7 built; §12 step 5 parts marked. |
 | 2026-12-11 | State-changing admin requests (including the booking `PATCH`/`DELETE` and booking settings `PUT`) are refused with `403` when `Origin` / `Sec-Fetch-Site` show another site (`lib/same-origin.ts`). |

@@ -2,10 +2,14 @@
 
 import * as React from 'react';
 import {
+  AlertTriangle,
   CalendarDays,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   Globe,
+  Link2,
   Loader2,
   Mail,
   MessageCircle,
@@ -89,6 +93,7 @@ const EVENT_LABELS: Record<string, string> = {
   no_show: 'Marked no-show',
   email_sent: 'Email sent',
   email_failed: 'Email failed',
+  link_reissued: 'New customer link created',
 };
 
 function formatEventTime(ms: number): string {
@@ -126,6 +131,135 @@ function eventDetail(e: BookingEvent): string | null {
 const inputClass =
   'w-full bg-zinc-50 border border-zinc-200 rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-zinc-900 placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent transition-all';
 const labelClass = 'block text-xs font-semibold text-zinc-500 tracking-wider mb-1.5';
+
+// ─── Customer link ─────────────────────────────────────────────────────────────
+
+/**
+ * Creates a new manage link for the owner to send (only the hash is stored, so the old link
+ * can't be shown again). Asks first, because the customer's current link stops working.
+ */
+function CustomerLink({ bookingId, onCreated }: { bookingId: string; onCreated: () => void }) {
+  const [confirming, setConfirming] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState('');
+  const [link, setLink] = React.useState<string | null>(null);
+  const [copied, setCopied] = React.useState(false);
+  const inputRef = React.useRef<HTMLInputElement>(null);
+  const copiedTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  React.useEffect(() => () => {
+    if (copiedTimer.current) clearTimeout(copiedTimer.current);
+  }, []);
+
+  async function create() {
+    setBusy(true);
+    setError('');
+    try {
+      const res = await fetch(`/api/admin/bookings/${encodeURIComponent(bookingId)}/manage-link`, { method: 'POST' });
+      const data = (await res.json().catch(() => ({}))) as { manageUrl?: string; error?: string };
+      if (!res.ok || !data.manageUrl) throw new Error(data.error || 'Could not create the link.');
+      setLink(data.manageUrl);
+      setCopied(false);
+      setConfirming(false);
+      onCreated();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Could not create the link.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copy() {
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(false), 2000);
+    } catch {
+      inputRef.current?.select(); // no clipboard access: select it for a manual copy
+    }
+  }
+
+  return (
+    <div className="rounded-2xl border border-zinc-200 p-4 space-y-3">
+      <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-500 tracking-wider">
+        <Link2 className="w-3.5 h-3.5" /> Customer link
+      </div>
+
+      {link ? (
+        <>
+          <div className="flex gap-2">
+            <input
+              ref={inputRef}
+              readOnly
+              value={link}
+              onFocus={(e) => e.currentTarget.select()}
+              aria-label="New customer link"
+              className="min-w-0 flex-1 bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2 text-xs sm:text-sm text-zinc-800 font-mono"
+            />
+            <button
+              type="button"
+              onClick={copy}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-brand hover:bg-brand-hover text-white transition-colors cursor-pointer shrink-0"
+            >
+              {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+          <p className="text-[11px] text-zinc-500">
+            Send it to the customer. It&apos;s shown only now, and the old link no longer works. Keep it private: anyone
+            with this link can see and cancel the booking.
+          </p>
+        </>
+      ) : confirming ? (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 space-y-3">
+          <p className="flex items-start gap-2 text-xs sm:text-sm text-amber-800">
+            <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+            <span>
+              This creates a new link, and the customer&apos;s current link <strong>stops working</strong>. Send them the
+              new one.
+            </span>
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={create}
+              disabled={busy}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />} Create new link
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setConfirming(false);
+                setError('');
+              }}
+              disabled={busy}
+              className="px-3.5 py-2 rounded-xl text-xs font-medium border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              Keep current link
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <button
+            type="button"
+            onClick={() => setConfirming(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-zinc-200 bg-white text-zinc-800 hover:bg-zinc-50 transition-colors cursor-pointer"
+          >
+            <Link2 className="w-3.5 h-3.5" /> Get a link for the customer
+          </button>
+          <span className="text-[11px] text-zinc-400">For a customer who lost their link: they can check or cancel the booking with it.</span>
+        </div>
+      )}
+
+      {error && <p className="text-xs font-medium text-red-700">{error}</p>}
+    </div>
+  );
+}
 
 // ─── Action form ───────────────────────────────────────────────────────────────
 
@@ -651,6 +785,11 @@ function BookingDetails({
               <Mail className="w-3.5 h-3.5" /> Email
             </a>
           </div>
+
+          {/* Customer link (pending / confirmed only) */}
+          {(booking.status === 'pending' || booking.status === 'confirmed') && (
+            <CustomerLink key={booking.id} bookingId={booking.id} onCreated={() => setReload((n) => n + 1)} />
+          )}
 
           {/* Actions */}
           {action ? (

@@ -60,6 +60,11 @@ export async function POST(req: NextRequest) {
     const booking = await getBookingByManageToken(body.token);
     if (!booking) return json({ error: NOT_FOUND }, 404);
 
+    // Already declined, cancelled or finished: nothing to cancel, whatever the switches say
+    if (booking.status !== 'pending' && booking.status !== 'confirmed') {
+      return json({ error: 'This booking can no longer be cancelled.', booking: view(booking) }, 409);
+    }
+
     // The owner has turned off online cancelling (owner switch customerCancel)
     if (cancelOff) {
       return json(
@@ -79,7 +84,7 @@ export async function POST(req: NextRequest) {
           403,
         );
       }
-      // Already declined, cancelled or finished
+      // Any other status (normally caught above)
       return json({ error: 'This booking can no longer be cancelled.', booking: view(booking) }, 409);
     }
 

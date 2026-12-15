@@ -102,7 +102,7 @@ TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
 Then apply the migrations to your local database once: `npx wrangler d1 migrations apply kayak_adventure_db --local`.
 
 ### B5. Switch online booking on (production)
-After B3, and after a quick check that the site deployed:
+**Done by the developer**, not the owner: `FEATURE_ONLINE_BOOKING` is the developer's platform switch ([feature-flags.md](feature-flags.md)). The owner's own on/off switches are in Admin → Settings → **Website Features**. After B3, after the pre-launch items, and after a quick check that the site deployed:
 1. Cloudflare dashboard → **Workers & Pages** → **`kayak-adventure`** → **Settings** → **Variables and Secrets** → **Add**: type **Text**, name `FEATURE_ONLINE_BOOKING`, value `on` → **Deploy**.
 2. Make one real test booking, check it in the admin Bookings tab, then cancel it with its manage link.
 3. Fill in Admin → Settings → **Booking settings** (prices and templates).
